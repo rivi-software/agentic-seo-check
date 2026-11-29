@@ -192,7 +192,7 @@ importers:
         version: 8.0.2
       robots-parser:
         specifier: ^3.0.1
-        version: 3.0.1
+        version: 3.1.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2742,8 +2742,8 @@ packages:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
 
-  robots-parser@3.0.1:
-    resolution: {integrity: sha512-s+pyvQeIKIZ0dx5iJiQk1tPLJAWln39+MI5jtM8wnyws+G5azk+dMnMX0qfbqNetKKNgcWWOdi0sfm+FbQbgdQ==}
+  robots-parser@3.1.1:
+    resolution: {integrity: sha512-ltsI9/0CiaaZpnJeLT4vwK86cW1AfSXoBgnQHIaCtBrg4K8UckV7HakNzWfG8UvT2hqwrLZ1YWilWMEiynBg6g==}
     engines: {node: '>=10.0.0'}
 
   rolldown@1.2.16:
@@ -4924,7 +4924,7 @@ snapshots:
       lighthouse-stack-packs: 1.12.3
       open: 11.0.4
       puppeteer-core: 25.16.0
-      robots-parser: 3.0.1
+      robots-parser: 3.1.1
       speedline-core: 1.4.3
       third-party-web: 0.30.0
       tldts-icann: 7.4.19
@@ -5383,7 +5383,7 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  robots-parser@3.0.1: {}
+  robots-parser@3.1.1: {}
 
   rolldown@1.2.16:
     dependencies:
