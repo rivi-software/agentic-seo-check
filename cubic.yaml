@@ -1,0 +1,157 @@
+# yaml-language-server: $schema=https://cubic.dev/schema/cubic-repository-config.schema.json
+#
+# cubic review settings. cubic reads this file from main only, so a change here takes effect once it merges; until
+# then the dashboard settings apply. An invalid file also falls back to the dashboard settings, and cubic ignores
+# unknown keys with a warning.
+#
+# The rules it reviews against come from AGENTS.md and CONTRIBUTING.md; keep the custom rules below in step with them.
+# RIVI Bot (.github/rivi-bot.yml) reviews no pull request: cubic does.
+
+version: 1
+
+reviews:
+  enabled: true
+  # The one who reviews cubic's findings, and the code owner (.github/CODEOWNERS).
+  senior_reviewers:
+    - rikvisser-dev
+  # Fewer, surer findings than high: an agent fixes or answers every comment.
+  sensitivity: medium
+  # Agents open a draft while the work is unfinished; reviewing drafts runs cubic beside CI instead of after it.
+  check_drafts: true
+  incremental_commits: true
+  resolve_threads_when_addressed: true
+  architecture_diagrams: false
+  merge_confidence_summary: true
+  ultrareview: manual
+  auto_ultrareview: high_risk_only
+
+  custom_instructions: |
+    Write in English, in plain, short sentences, as the repository's docs do. Say what breaks and why, then the fix. No praise, no filler, no emoji, no em dashes.
+    Comment only when the change is wrong: a bug, a security or privacy problem, a broken contract, a false positive, a broken build, or a broken rule from AGENTS.md or the custom rules. Leave out style, naming, wording, comment polish, small refactors, extra tests "for completeness", unlikely edge cases and "consider" suggestions. If you are not sure something is a real problem, leave it out. Do not repeat a point you made on an earlier commit.
+    CI runs `pnpm run verify`: Oxfmt, Oxlint, tsc, Vitest, the build, `check:package` and `hosted:verify`. Do not repeat what they catch.
+
+  ignore:
+    files:
+      - "pnpm-lock.yaml"
+      - "CHANGELOG.md"
+      # Drawn by `pnpm run hosted:og`.
+      - "hosted/assets/**"
+      - "assets/**/*.png"
+      - "assets/**/*.svg"
+
+  # Only the first 10,000 characters of each rule count, and only the first 15 rules if the plan allows no more, so the
+  # most important come first.
+  custom_rules:
+    - name: Repository rules
+      file_paths:
+        - "AGENTS.md"
+    - name: The output is a contract
+      include:
+        - "src/**"
+      description: |
+        A rule's id, severity, message and recommendation, the MCP tools' names and input schemas (the hosted server's in `src/mcp-hosted.ts` as well as the local server's in `src/mcp.ts` and `src/mcp-shared.ts`), the CLI's flags and exit codes (0 ok, 1 findings at or above `--fail-on`, 2 usage or runtime error), and the audit JSON (`schemaVersion: 1`, `src/core/types.ts`) are what agents and CI depend on.
+        Flag a rename, a removal or a change in meaning of any of these without a `major` changeset under `.changeset/`, and a new rule, option or field without a `minor` one. Flag a new key placed where a reader would not expect it: an audit starts with `schemaVersion`, `kind`, `url` and `score`, a finding with `rule` and `severity`.
+        A new key in an audit type that a shared report keeps must also be named in `hosted/src/shared-schema.ts`.
+    - name: Rules and their fixes
+      include:
+        - "src/core/rules/**"
+        - "src/core/aeo/**"
+        - "src/core/site-rules.ts"
+        - "src/core/render-rules.ts"
+        - "src/core/performance-rules.ts"
+        - "src/core/html/**"
+      file_paths:
+        - ".claude/skills/add-rule/SKILL.md"
+      description: |
+        False positives cost the most: an agent fixes what the tool reports. A new or changed rule needs a test that it fires on a bad page and stays quiet on `test/fixtures/good-page.html` (AEO rules also on `aeo-good-page.html`), and that its fix is complete and quotes the page as written (`test/helpers/fixes.ts`). Flag a rule that would fire on a valid page.
+        Every finding carries `fix`, built in `src/core/rules/fix.ts`. An edit quotes `current` from `page.markup` or a tag the extractor kept, never from the joined page text, and puts words only the author can write in `{{…}}` slots. A fix never deletes content or lifts a block the owner may want. Evidence lists and edits go through `cap()`.
+        Rules read the `ExtractedPage`, never the raw HTML. A new page rule is listed in `rules/index.ts` (AEO page rules in `AEO_PAGE_RULES`, never `PAGE_RULES`); a site, render or Lighthouse rule's metadata is in `ALL_RULES`.
+    - name: Every page is untrusted
+      include:
+        - "src/core/**"
+        - "hosted/src/**"
+      description: |
+        Pages, headers, robots.txt, llms.txt and sitemaps are written by someone else. Flag a regular expression run on page text that can backtrack on long input, a read without a cap (`maxBodyBytes`, sitemap limits, `maxPages`, `maxLinkChecks`), a loop without a bound, and anything from a page that becomes a path, a command or code.
+        The website's report quotes the audited page: everything from an audit goes through `esc` (`hosted/src/site/html.ts`) before it is HTML, and the site's Content-Security-Policy allows no inline script.
+        Text from a page that reaches the terminal goes through `terminalSafe`.
+    - name: Requests, gates and headers
+      include:
+        - "src/core/fetch.ts"
+        - "src/core/crawl.ts"
+        - "src/core/hosted.ts"
+        - "src/core/refusals.ts"
+        - "src/core/robots.ts"
+        - "src/core/render.ts"
+        - "src/core/lighthouse.ts"
+        - "src/core/aeo/probe.ts"
+        - "hosted/src/signing.ts"
+      description: |
+        The user's `headers` go to the audited origin only (`headersGoTo`, `FetchOptions.headersOrigin`); `--render` and `--lighthouse` pass them per request through `browserRequestHeaders`, never through the browser's extra-headers setting. New code that requests a URL passes the audit's `options.fetch` on as it is.
+        The hosted server is a well-behaved bot: every request obeys robots.txt for `agentic-seo-check` (or `*`), is signed, and a crawl keeps `Crawl-delay`. A refusal (robots.txt, a 403, a 429, a challenge) gives the site's answer and nothing more: no retry, no other User-Agent, no pointer to the local server as a way around it. The local tool sends `agentic-seo-check-local` and never passes for the hosted server.
+        A request the gate refuses was not sent: its URL is never reported as broken or missing. Code that requests several URLs runs them through `Refusals.run`. `fieldData` never goes through the gate.
+    - name: Telemetry stays anonymous
+      include:
+        - "src/telemetry/**"
+        - "hosted/src/analytics.ts"
+        - "hosted/src/refused-requests.ts"
+        - "hosted/src/site/analytics-script.ts"
+      description: |
+        An event carries no URL, hostname, path, argument's value or text from a page, nothing of a client's headers but the product token (`clientToken`), and no id that outlives a run or a session. The hosted server's exceptions (`$mcp_intent` through `intentOf`, the model, `conversation_id`, `send_feedback`'s texts, an unknown tool's name) are cleaned as AGENTS.md says. `DO_NOT_TRACK`, `AGENTIC_SEO_CHECK_TELEMETRY=0`, `CI` and `telemetry disable` must still turn events off.
+        A session recording masks every part of a page that can name the audited site (`PRIVATE`). A new event or property is listed in the README's Telemetry section, or the hosted README for the Worker.
+    - name: MCP servers
+      include:
+        - "src/mcp.ts"
+        - "src/mcp-bin.ts"
+        - "src/mcp-shared.ts"
+        - "src/mcp-hosted.ts"
+      description: |
+        The MCP server's stdout carries JSON-RPC only; nothing logs to stdout. Tools are read-only and say so in their annotations, except `send_feedback`, `seo_share_report` and `seo_start_crawl`, which say they are not. A tool error names its kind through `fail(error, type)`; an expected failure throws an `ExpectedError` so error tracking leaves it out.
+    - name: Optional packages and the Worker bundle
+      include:
+        - "src/**"
+        - "package.json"
+      description: |
+        Playwright, Lighthouse and chrome-launcher load only through a dynamic `import()` behind `--render`/`--lighthouse`, never statically or from a module the package entry imports eagerly. Flag a static import of any of them.
+        `src/` also runs in a Cloudflare Worker: nothing may do Node-only work as a module loads (read a file, `createRequire`), and a new dependency must bundle. Imports name the emitted file (`./audit.js`). `src/version.ts` stays directly under `src/`.
+    - name: Hosted Workers
+      include:
+        - "hosted/**"
+      description: |
+        The shared Durable Object runs the code the MCP server last deployed, while the website may still run its previous code: keep its methods additive, and change a setting both configurations have (rate limits, `DAILY_REQUESTS`, `STATE_JURISDICTION`) in both `wrangler.jsonc` and `wrangler.site.jsonc`. Ask for the object through `globalState` only.
+        A new path the MCP server serves needs a route in `wrangler.jsonc` and in `hosted/test/configs.test.ts`. A new fixed file goes into `hosted/scripts/assets.ts` with its headers in `_headers`, not into a route. A schema change is a new file in `hosted/migrations/`, never an edit to an applied one. Workers traces stay off: they would leak audited URLs.
+    - name: Workflows
+      include:
+        - ".github/workflows/**"
+        - ".depot/workflows/**"
+      description: |
+        Check permissions are as narrow as the job needs, every action is pinned to a full commit SHA with its version as a comment, untrusted input (pull request titles, branch names, issue bodies) never reaches a shell unquoted, and no workflow runs a fork's code with secrets. `.depot/workflows/` runs as each branch has it, so read a change there as a change to `.github/workflows/`. The required check is `CI / verify`; renaming it blocks every merge.
+    - name: Contributor rules stay in step
+      include:
+        - "AGENTS.md"
+        - "CLAUDE.md"
+        - "CONTRIBUTING.md"
+        - ".claude/**"
+        - ".github/pull_request_template.md"
+        - ".github/rivi-bot.yml"
+        - "cubic.yaml"
+        - "lefthook.yml"
+        - "skills/**"
+      description: |
+        Flag a diff that changes a rule, command or check in one of AGENTS.md, CONTRIBUTING.md, the pull request template, the skills in `.claude/skills` or `cubic.yaml` while another still says the old thing. Check that every command, flag and path a skill names exists. `skills/seo-audit/SKILL.md` teaches other agents the tool: flag a change to the CLI or the MCP tools it does not follow.
+    - name: Docs follow the code
+      description: |
+        Flag a pull request that adds, removes or renames a rule, a CLI command or flag, or an MCP tool or its input when README.md does not change to match, and a change users notice without a changeset under `.changeset/`. `version` in `package.json` is never bumped by hand. In Markdown files, check that commands, flags and paths match the code. Do not comment on wording or formatting.
+
+pr_descriptions:
+  # cubic adds its summary to the description the author wrote from .github/pull_request_template.md.
+  generate: true
+  cubic_review_link: true
+  skip_if_author_description: false
+
+issues:
+  # cubic fixes its findings only when asked, with commits on the pull request's branch.
+  fix_with_cubic_buttons: true
+  pr_comment_fixes: true
+  fix_commits_to_pr: true
+  coding_agent_provider: cubic
+  auto_fix: on_demand
