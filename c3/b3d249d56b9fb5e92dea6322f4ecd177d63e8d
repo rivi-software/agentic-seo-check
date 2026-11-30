@@ -1,0 +1,27 @@
+cubic.yaml
+  s_3fbf13d686449d::t_a746bbdcd18169 1-157
+.github/workflows/rivi-bot.yml
+  s_3fbf13d686449d::t_99fdce88767cb2 4-6,8,10-11,13-16,27-28
+AGENTS.md
+  s_3fbf13d686449d::t_c839d1eb6ad627 59
+.github/rivi-bot.yml
+  s_3fbf13d686449d::t_c839d1eb6ad627 4-5
+CONTRIBUTING.md
+  s_3fbf13d686449d::t_c839d1eb6ad627 109,117,124,126-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3b3d249d56b9fb5e92dea6322f4ecd177d63e8d",
+  "prompts": {},
+  "sessions": {
+    "s_3fbf13d686449d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "588676f6-935e-4a41-a190-ebc6f667ece1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
