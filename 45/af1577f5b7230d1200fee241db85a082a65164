@@ -1,0 +1,19 @@
+cubic.yaml
+  s_3fbf13d686449d::t_5204e8972e1f4b 42-43,45,48-52,55-56,65,67-68,70,72,75,77-78,81,84-89,91-93,97-100,107-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45af1577f5b7230d1200fee241db85a082a65164",
+  "prompts": {},
+  "sessions": {
+    "s_3fbf13d686449d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "588676f6-935e-4a41-a190-ebc6f667ece1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rik Visser <rik@rivi.software>"
+    }
+  }
+}
