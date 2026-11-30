@@ -106,7 +106,7 @@ depot ci retry <run-id> --failed
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
 - `deploy-hosted.yml`: the `hosted` environment's protection rule keeps the Cloudflare token to `main` and the release tags. Depot CI enforces no protection rules.
-- `rivi-bot.yml`: it runs on `pull_request_target` for forks' pull requests, which Depot CI does not run.
+- `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.
 
 GitHub's `workflows` permission keeps a token without it from changing `.github/workflows/`, but it does not guard `.depot/`. Depot CI runs `.depot/workflows/` as each branch has it. Read a change there as you would a change to `.github/workflows/`. Dependabot bumps an action in both directories in one pull request.
 
@@ -114,16 +114,20 @@ GitHub's `workflows` permission keeps a token without it from changing `.github/
 
 - **CI.** Depot CI runs nothing for a pull request from a fork ([its compatibility notes](https://depot.dev/docs/ci/compatibility#pull-request-workflows-triggered-from-forks)). A fork's pull request gets no `CI / verify`, so it cannot merge. Once you have read it, push its commits unchanged to a branch here, `fork/<number>`, open the pull request from that branch, and close the original with a link. The contributor stays the author of their commits and becomes co-author of the squash commit. [`.claude/skills/recreate-fork-pr/SKILL.md`](.claude/skills/recreate-fork-pr/SKILL.md) has the steps and the commands, for you or an agent.
 - **Read it first.** On a branch here, the code runs in CI as this repository's code, `.depot/workflows/` included. CI holds no secret, but it shares Depot Cache with the runs on `main`, so nothing should run that nobody has read. Step 2 of the skill lists the files to read hardest.
-- **Secrets.** No workflow runs a fork's code with secrets. RIVI Bot's workflow runs on `pull_request_target`, which has them, and never runs the code it checks out.
+- **Secrets.** No workflow runs a fork's code with secrets.
 - **Small fixes.** When a pull request lacks only a changeset or a Conventional Commits title, push the changeset to the branch or edit the title yourself. Don't send the contributor round again.
 
 ### RIVI Bot
 
 [RIVI Bot](https://github.com/rivi-software/tools/tree/main/rivi-bot#readme) is an AI helper on this repository's pull requests and issues, through the reusable workflow in `rivi-software/tools`. [`.github/workflows/rivi-bot.yml`](.github/workflows/rivi-bot.yml) calls it, and [`.github/rivi-bot.yml`](.github/rivi-bot.yml), read from `main`, says what it does here. It runs on Claude.
 
-Its reviews are off (`review.enabled: false`): it reviews no pull request. Someone with write access can ask it for the rest in a comment: `@rivi-bot describe`, `@rivi-bot triage`, or a question or a fix in plain words.
+It reviews no pull request (`review.enabled: false`); [cubic](#cubic) does. Someone with write access can ask it for the rest in a comment: `@rivi-bot describe`, `@rivi-bot triage`, or a question or a fix in plain words.
 
-It needs the `ANTHROPIC_REVIEW_API_KEY` secret; reviews, if they come back on, also need the `CLOUDFLARE_ACCOUNT_ID` variable, the `CLOUDFLARE_AI_API_TOKEN` secret (Workers AI Read and AI Gateway Read) and the gateway's `CLOUDFLARE_AI_GATEWAY_TOKEN` secret. For RIVI Bot's own name it needs the `AUTOMATION_APP_PRIVATE_KEY` secret of the RIVI Bot App.
+It needs the `ANTHROPIC_REVIEW_API_KEY` secret, and for RIVI Bot's own name the `AUTOMATION_APP_PRIVATE_KEY` secret of the RIVI Bot App.
+
+### cubic
+
+[cubic](https://cubic.dev) reviews every pull request, drafts included, and adds a summary to its description. [`cubic.yaml`](cubic.yaml), read from `main`, holds its settings and the rules it reviews against beside AGENTS.md; keep them in step. Fix each of its findings, or answer it with the reason it does not apply, as you would a person's. Its approval does not merge a pull request: the code owner's does.
 
 ### Changes and releases
 
