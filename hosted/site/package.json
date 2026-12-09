@@ -1,0 +1,10 @@
+{
+  "name": "agentic-seo-check-site",
+  "private": true,
+  "description": "cf runs a Worker from a package of its own. hosted/scripts/cf.ts links these from the repository's root, and hosted/test/configs.test.ts holds the versions equal to the root's.",
+  "type": "module",
+  "devDependencies": {
+    "cf": "1.0.0",
+    "wrangler": "4.172.0"
+  }
+}

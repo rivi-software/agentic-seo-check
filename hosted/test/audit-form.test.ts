@@ -138,7 +138,7 @@ const state = (failing: boolean) => {
   };
 };
 
-/** The website's bindings, as wrangler.site.jsonc sets them, in memory. */
+/** The website's bindings, as site/cloudflare.config.ts sets them, in memory. */
 const formEnv = (overrides: Partial<SiteEnv> = {}) => {
   const points: AnalyticsEngineDataPoint[] = [];
   const waiting: Promise<unknown>[] = [];

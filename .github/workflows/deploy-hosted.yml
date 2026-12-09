@@ -1,8 +1,8 @@
 name: Deploy the hosted server
 
-# The hosted MCP server (hosted/wrangler.jsonc) and the website (hosted/wrangler.site.jsonc) go live
-# with each change to main that reaches their bundles, in this one job: the MCP server first, then
-# the website. The website binds the MCP server's Durable Object (hosted/src/state.ts), which runs
+# The hosted MCP server (hosted/mcp/) and the website (hosted/site/) go live, deployed with cf,
+# Cloudflare's CLI, with each change to main that reaches their bundles, in this one job: the MCP
+# server first, then the website. The website binds the MCP server's Durable Object (hosted/src/state.ts), which runs
 # the code the MCP server last deployed, so deploying the MCP server first keeps the website's code
 # from running ahead of the object's. A release is such a change too: the version commit changes
 # package.json, whose version both bundles carry. A maintainer can run this by hand on main to
@@ -90,8 +90,9 @@ jobs:
       # never goes out when the MCP server's failed. Until it is done, the website's previous code
       # calls the new object, which is why the object's methods stay additive.
       # The website's D1 tables (hosted/migrations/), before the code that reads them: a migration
-      # adds to what the website's previous code reads, never takes from it. Wrangler applies each
-      # one once, so a deploy without a new one changes nothing.
+      # adds to what the website's previous code reads, never takes from it. cf applies each
+      # one once, and reads the record Wrangler kept of those it applied, so a deploy without a new
+      # one changes nothing.
       - name: Migrate the website's database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

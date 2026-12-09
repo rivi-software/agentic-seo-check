@@ -14,9 +14,10 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    // The Worker's runtime and bindings (wrangler types), and Node's types for the core it bundles.
-    "types": ["./worker-configuration.d.ts", "node"]
+    // The MCP server's runtime and bindings (`cf workers types`), and Node's types for the core it
+    // bundles.
+    "types": ["./mcp/.cloudflare/types/index.d.ts", "node"]
   },
-  "include": ["src", "test", "scripts", "stubs", "*.config.ts", "../src"],
+  "include": ["src", "test", "scripts", "stubs", "*.config.ts", "*/*.config.ts", "../src"],
   "exclude": ["node_modules", "dist"]
 }

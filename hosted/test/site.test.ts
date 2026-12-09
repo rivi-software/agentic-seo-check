@@ -37,7 +37,7 @@ import type { ShareCard } from "../src/ui/og.ts";
 import { PRODUCT_HUNT_URL } from "../src/ui/product-hunt.ts";
 import { FONT_PATHS, STYLE } from "../src/ui/style.ts";
 
-/** The daily limits as wrangler.jsonc sets them. */
+/** The daily limits as mcp/cloudflare.config.ts sets them. */
 const DAILY = {
   DAILY_REQUESTS: 100_000,
   CALLER_SITES: 10,

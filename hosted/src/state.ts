@@ -58,10 +58,10 @@ export const globalState = <T>(env: StateEnv<T>): T =>
  * Cron Trigger refreshes. One object, named "global" in the EU jurisdiction (`globalState`), holds
  * them.
  *
- * The website's Worker binds this class too (wrangler.site.jsonc), so its form counts in the same
- * day, but the object runs the code the MCP server last deployed. deploy-hosted.yml deploys the MCP
- * server first and the website seconds later, so in between the website's previous code calls this
- * one: keep the methods additive.
+ * The website's Worker binds this class too (site/cloudflare.config.ts), so its form counts in the
+ * same day, but the object runs the code the MCP server last deployed. deploy-hosted.yml deploys
+ * the MCP server first and the website seconds later, so in between the website's previous code
+ * calls this one: keep the methods additive.
  */
 export class HostedState extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {

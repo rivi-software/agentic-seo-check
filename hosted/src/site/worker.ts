@@ -1,9 +1,9 @@
 /**
  * The website at agentic-seo.org (issue #39) as a Worker of its own, agentic-seo-check-site
- * (wrangler.site.jsonc), beside the MCP server's, which takes its own paths on the same hostname
- * (issue #168): both deploy with each change to main that reaches them, the MCP server first
- * (deploy-hosted.yml). The two share their limits: the same rate limiting namespaces, and the MCP
- * Worker's HostedState object for the day's counts.
+ * (site/cloudflare.config.ts), beside the MCP server's, which takes its own paths on the same
+ * hostname (issue #168): both deploy with each change to main that reaches them, the MCP server
+ * first (deploy-hosted.yml). The two share their limits: the same rate limiting namespaces, and the
+ * MCP Worker's HostedState object for the day's counts.
  */
 import { onCaughtError } from "../../../src/core/errors.js";
 import { hearCaughtError, inRequest, reportError } from "../analytics.js";
@@ -78,8 +78,8 @@ export default {
     }
   },
 
-  // The daily cron trigger (wrangler.site.jsonc): deletes the waitlist's unconfirmed addresses
-  // whose link has run out, whether or not anyone signed up since (issue #232).
+  // The daily cron trigger (site/cloudflare.config.ts): deletes the waitlist's unconfirmed
+  // addresses whose link has run out, whether or not anyone signed up since (issue #232).
   async scheduled(_controller, env, ctx): Promise<void> {
     if (!env.WAITLIST) {
       return;

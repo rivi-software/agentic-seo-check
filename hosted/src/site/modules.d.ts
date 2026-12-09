@@ -1,9 +1,14 @@
 /**
- * The fonts of a shared result's image (src/ui/share-image.ts), which wrangler.site.jsonc's rules
- * bundle as their bytes. `wrangler types` declares the modules of wrangler.jsonc's rules only, and
- * the MCP server imports no font file of this kind.
+ * The modules the Workers import as bytes, which `cf workers types` does not declare: the fonts of
+ * a shared result's image (src/ui/share-image.ts), which site/wrangler.config.ts's rules bundle as
+ * their bytes, and resvg's WebAssembly, which draws it, as a compiled module.
  */
 declare module "*.ttf" {
   const value: ArrayBuffer;
+  export default value;
+}
+
+declare module "*.wasm" {
+  const value: WebAssembly.Module;
   export default value;
 }

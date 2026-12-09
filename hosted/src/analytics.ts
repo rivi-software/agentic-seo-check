@@ -61,7 +61,7 @@ import type { Caller } from "./callers.js";
 import type { Paid } from "./entitlement.js";
 import type { CallRecord } from "./limits.js";
 
-/** The Worker's variable the analytics use (wrangler.jsonc). */
+/** The Worker's variable the analytics use (mcp/cloudflare.config.ts). */
 export interface AnalyticsEnv {
   /**
    * PostHog's ingestion host. Empty turns the analytics off, on the website as on /mcp: `.dev.vars`
