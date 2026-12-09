@@ -117,8 +117,8 @@ reviews:
       include:
         - "hosted/**"
       description: |
-        The shared Durable Object runs the code the MCP server last deployed, while the website may still run its previous code: keep its methods additive, and change a setting both configurations have (rate limits, `DAILY_REQUESTS`, `STATE_JURISDICTION`) in both `wrangler.jsonc` and `wrangler.site.jsonc`. Ask for the object through `globalState` only.
-        A new path the MCP server serves needs a route in `wrangler.jsonc` and in `hosted/test/configs.test.ts`. A new fixed file goes into `hosted/scripts/assets.ts` with its headers in `_headers`, not into a route. A schema change is a new file in `hosted/migrations/`, never an edit to an applied one. Workers traces stay off: they would leak audited URLs.
+        The shared Durable Object runs the code the MCP server last deployed, while the website may still run its previous code: keep its methods additive, and change a setting both configurations have (rate limits, `DAILY_REQUESTS`, `STATE_JURISDICTION`) in `hosted/shared.config.ts`, which both Workers' configurations read. Ask for the object through `globalState` only.
+        A new path the MCP server serves needs a route in `hosted/mcp/cloudflare.config.ts` and in `SERVER_PATHS` (`hosted/src/limits.ts`), which `hosted/test/configs.test.ts` holds them to. A new fixed file goes into `hosted/scripts/assets.ts` with its headers in `_headers`, not into a route. A schema change is a new file in `hosted/migrations/`, never an edit to an applied one. Workers traces stay off: they would leak audited URLs.
     - name: Workflows
       include:
         - ".github/workflows/**"
