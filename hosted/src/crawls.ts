@@ -263,7 +263,7 @@ export const readCrawl = async (
 };
 
 /** What a crawl's Workflow is given: the crawl's id, whose options wait in the bucket. */
-interface CrawlParams {
+export interface CrawlParams {
   id: string;
 }
 
@@ -535,7 +535,7 @@ export class CrawlWorkflow extends WorkflowEntrypoint<Env, CrawlParams> {
     step: WorkflowStep
   ): Promise<void> {
     const { id } = event.payload;
-    // CRUX_API_KEY among them, a secret that `wrangler types` does not see.
+    // CRUX_API_KEY among them, a secret that `cf workers types` does not see.
     const env: CrawlEnv = this.env;
 
     try {

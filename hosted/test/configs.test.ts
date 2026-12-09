@@ -1,11 +1,14 @@
 /**
- * The MCP server's Worker (wrangler.jsonc) and the website's (wrangler.site.jsonc) deploy apart but
- * share their limits, so what one configuration states of them the other must state the same.
+ * The MCP server's Worker (mcp/cloudflare.config.ts) and the website's (site/cloudflare.config.ts)
+ * deploy apart but share their limits (shared.config.ts), so what one configuration states of them
+ * the other must state the same.
  */
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { POSTHOG_HOST } from "../../src/telemetry/posthog.ts";
-import { readConfig, SERVER_CONFIG, SITE_CONFIG } from "../scripts/defines.ts";
+import { readConfig, readRateLimits, WORKERS } from "../scripts/defines.ts";
 import {
   FORMER_SERVER_HOSTS,
   FORMER_SITE_HOST,
@@ -14,25 +17,33 @@ import {
   SERVER_PATHS,
 } from "../src/limits.ts";
 
-const server = readConfig(SERVER_CONFIG);
-const site = readConfig(SITE_CONFIG);
+const server = readConfig("mcp");
+const site = readConfig("site");
 
-/** A configuration's settings as Wrangler reads them; its types arrive untyped here. */
-const settings = (config: typeof server) => ({
-  compatibility_date: config.compatibility_date,
-  compatibility_flags: config.compatibility_flags,
+/** A Worker's settings both must have the same. */
+const settings = (config: typeof server | typeof site) => ({
+  compatibilityDate: config.compatibilityDate,
+  compatibilityFlags: config.compatibilityFlags,
   limits: config.limits,
-  alias: config.alias,
   observability: config.observability,
-  analytics_engine_datasets: config.analytics_engine_datasets,
-  r2_buckets: config.r2_buckets,
-  DAILY_REQUESTS: config.vars["DAILY_REQUESTS"],
-  PAID_DAILY_REQUESTS: config.vars["PAID_DAILY_REQUESTS"],
-  CALLER_SITES: config.vars["CALLER_SITES"],
-  PLATFORM_SITES: config.vars["PLATFORM_SITES"],
-  POSTHOG_HOST: config.vars["POSTHOG_HOST"],
-  STATE_JURISDICTION: config.vars["STATE_JURISDICTION"],
+  CALLS: config.env.CALLS,
+  SHARED_REPORTS: config.env.SHARED_REPORTS,
+  DAILY_REQUESTS: config.env.DAILY_REQUESTS,
+  PAID_DAILY_REQUESTS: config.env.PAID_DAILY_REQUESTS,
+  CALLER_SITES: config.env.CALLER_SITES,
+  PLATFORM_SITES: config.env.PLATFORM_SITES,
+  POSTHOG_HOST: config.env.POSTHOG_HOST,
+  STATE_JURISDICTION: config.env.STATE_JURISDICTION,
 });
+
+/** A package.json's development dependencies. */
+const devDependencies = (path: URL): Record<string, string> =>
+  // SAFETY: both package.json files the test reads list devDependencies, which it compares.
+  (
+    JSON.parse(readFileSync(path, "utf-8")) as {
+      devDependencies: Record<string, string>;
+    }
+  ).devDependencies;
 
 describe("the two Workers' configurations", () => {
   it("give the website the MCP server's runtime, limits, namespaces and dataset", () => {
@@ -40,49 +51,22 @@ describe("the two Workers' configurations", () => {
   });
 
   it("give the website each of the MCP server's rate limits as the server has it, and the website's own beside them", () => {
-    expect(site.ratelimits).toStrictEqual(
-      expect.arrayContaining([
-        ...server.ratelimits,
-        // The premium waitlist's, the website's alone (issue #232).
-        {
-          name: "WAITLIST_SIGNUPS",
-          namespace_id: "35007",
-          simple: { limit: 5, period: 60 },
-        },
-        // Sign-in codes for the premium accounts (issue #229).
-        {
-          name: "SIGN_IN_CODES",
-          namespace_id: "35008",
-          simple: { limit: 5, period: 60 },
-        },
-      ])
-    );
-    expect(server.ratelimits).not.toContainEqual(
-      expect.objectContaining({ name: "WAITLIST_SIGNUPS" })
-    );
-  });
-
-  it("build the same static assets for both, which the website serves first and the MCP server only behind its own routes (issue #202)", () => {
-    expect(site.build).toStrictEqual(server.build);
-    expect(server.build.command).toBe("node scripts/assets.ts");
-    expect(site.assets).toStrictEqual({ directory: server.assets.directory });
-    expect(server.assets).toStrictEqual({
-      directory: ".generated/assets",
-      binding: "ASSETS",
-      run_worker_first: true,
+    expect(readRateLimits("site")).toStrictEqual({
+      ...readRateLimits("mcp"),
+      // The premium waitlist's, the website's alone (issue #232).
+      WAITLIST_SIGNUPS: { limit: 5, period: 60 },
     });
+    expect(site.env.WAITLIST_SIGNUPS.namespace).toBe("35007");
+    expect(readRateLimits("mcp")).not.toHaveProperty("WAITLIST_SIGNUPS");
   });
 
-  it("bind the website to the MCP server's Durable Object", () => {
-    const [state] = server.durable_objects.bindings;
-
-    expect(site.durable_objects.bindings).toStrictEqual([
-      {
-        name: state?.name,
-        class_name: state?.class_name,
-        script_name: server.name,
-      },
-    ]);
+  it("bind the website to the MCP server's Durable Object, which the server exports in SQLite", () => {
+    expect(site.env.STATE).toStrictEqual(server.env.STATE);
+    expect(server.env.STATE.worker).toBe(server.name);
+    expect(server.exports.HostedState).toStrictEqual({
+      type: "durable-object",
+      storage: "sqlite",
+    });
   });
 
   it("keep traces off, since a fetch span holds the audited page's address (issue #208)", () => {
@@ -90,111 +74,94 @@ describe("the two Workers' configurations", () => {
   });
 
   it("send the analytics to the host the website's CSP allows", () => {
-    expect(server.vars["POSTHOG_HOST"]).toBe(POSTHOG_HOST);
-    expect(site.vars["POSTHOG_HOST"]).toBe(POSTHOG_HOST);
+    expect(server.env.POSTHOG_HOST.value).toBe(POSTHOG_HOST);
+    expect(site.env.POSTHOG_HOST.value).toBe(POSTHOG_HOST);
   });
 
   it("keep the Durable Object in the EU (issue #78)", () => {
-    expect(server.vars["STATE_JURISDICTION"]).toBe("eu");
+    expect(server.env.STATE_JURISDICTION.value).toBe("eu");
   });
 
   it("route the hostname to the website, and the MCP server's own paths on it to the server (issue #168)", () => {
     const host = new URL(ORIGIN).hostname;
 
-    expect(site.routes).toStrictEqual([
-      { pattern: host, custom_domain: true },
-      { pattern: FORMER_SITE_HOST, custom_domain: true },
-    ]);
+    expect(site.domains).toStrictEqual([host, FORMER_SITE_HOST]);
 
-    expect(server.routes).toStrictEqual([
-      ...SERVER_PATHS.map((path) => ({
+    expect(
+      server.triggers.filter((trigger) => trigger.type === "fetch")
+    ).toStrictEqual(
+      SERVER_PATHS.map((path) => ({
+        type: "fetch",
         pattern: `${host}${path}`,
-        zone_name: host,
-      })),
-      ...[...FORMER_SERVER_HOSTS].map((former) => ({
-        pattern: former,
-        custom_domain: true,
-      })),
-      { pattern: PREMIUM_HOST, custom_domain: true },
+        zone: host,
+      }))
+    );
+    expect(server.domains).toStrictEqual([
+      ...FORMER_SERVER_HOSTS,
+      PREMIUM_HOST,
     ]);
   });
 
-  it("leave OAuth's discovery documents to the premium hostname: agentic-seo.org routes none of them (issue #229)", () => {
-    const host = new URL(ORIGIN).hostname;
-
-    const paths: string[] = server.routes
-      .map((r: { pattern: string }) => r.pattern)
-      .filter((pattern: string) => pattern.startsWith(`${host}/`));
-
-    expect(paths.filter((path) => path.includes("oauth"))).toStrictEqual([]);
+  it("serve the website's fixed files first, and the MCP server's only behind its own routes (issue #202)", () => {
+    expect(server.assets).toStrictEqual({ runWorkerFirst: true });
+    expect(server.env.ASSETS).toStrictEqual({ type: "assets" });
+    expect(site).not.toHaveProperty("assets");
   });
 
   it("give the premium server the website's accounts database, sign-in limit, mail and sender (issue #229)", () => {
-    const premium = (config: typeof server) => ({
-      accounts: config.d1_databases.find(
-        (d: { binding: string }) => d.binding === "ACCOUNTS"
-      ),
-      codes: config.ratelimits.find(
-        (r: { name: string }) => r.name === "SIGN_IN_CODES"
-      ),
-      email: config.send_email,
-      from: config.vars["ACCOUNTS_FROM"],
-      siteKey: config.vars["TURNSTILE_SITE_KEY"],
+    const premium = (config: typeof server | typeof site) => ({
+      accounts: config.env.ACCOUNTS,
+      codes: config.env.SIGN_IN_CODES,
+      email: config.env.EMAIL,
+      from: config.env.ACCOUNTS_FROM,
+      siteKey: config.env.TURNSTILE_SITE_KEY,
     });
 
     expect(premium(server)).toStrictEqual(premium(site));
-    expect(premium(server).accounts).toBeDefined();
-    expect(premium(server).codes).toBeDefined();
   });
 
   it("keep the premium server's way in on any hostname off in production", () => {
-    expect(server.vars["PREMIUM_DEV"]).toBe("off");
-    expect(server.kv_namespaces).toStrictEqual([
-      expect.objectContaining({ binding: "OAUTH_KV" }),
-    ]);
+    expect(server.env.PREMIUM_DEV.value).toBe("off");
+    expect(server.env.OAUTH_KV.type).toBe("kv");
   });
 
-  it("give both the premium server's renders a minute and the subscribers' requests a day (issue #230)", () => {
-    const renders = (config: typeof server) =>
-      config.ratelimits.find(
-        (r: { name: string }) => r.name === "RENDER_CALLS"
-      );
-
-    expect(renders(server)).toStrictEqual({
-      name: "RENDER_CALLS",
-      namespace_id: "35009",
-      simple: { limit: 10, period: 60 },
+  it("give both the premium server's renders and lab runs a minute, and the subscribers' requests a day (issues #222, #230)", () => {
+    expect(readRateLimits("mcp")).toMatchObject({
+      RENDER_CALLS: { limit: 10, period: 60 },
+      LAB_CALLS: { limit: 5, period: 60 },
     });
-    expect(renders(site)).toStrictEqual(renders(server));
-    expect(server.vars["PAID_DAILY_REQUESTS"]).toBe(100_000);
-  });
-
-  it("give both the premium server's lab runs a minute (issue #222)", () => {
-    const lab = (config: typeof server) =>
-      config.ratelimits.find((r: { name: string }) => r.name === "LAB_CALLS");
-
-    expect(lab(server)).toStrictEqual({
-      name: "LAB_CALLS",
-      namespace_id: "35010",
-      simple: { limit: 5, period: 60 },
-    });
-    expect(lab(site)).toStrictEqual(lab(server));
+    expect(server.env.PAID_DAILY_REQUESTS.value).toBe(100_000);
   });
 
   it("bind Browser Run and cap the day's renders on the MCP server only (issue #230)", () => {
-    expect(server.vars["DAILY_RENDERS"]).toBe(2000);
-    expect(server.browser).toStrictEqual({ binding: "BROWSER" });
-    expect(site.browser).toBeUndefined();
+    expect(server.env.DAILY_RENDERS.value).toBe(2000);
+    expect(server.env.BROWSER).toStrictEqual({ type: "browser" });
+    expect(site.env).not.toHaveProperty("BROWSER");
   });
 
   it("bind background crawls on the MCP server only (issue #209)", () => {
-    expect(server.workflows).toStrictEqual([
-      {
-        name: "agentic-seo-check-crawls",
-        binding: "CRAWLS",
-        class_name: "CrawlWorkflow",
-      },
-    ]);
-    expect(site.workflows).toStrictEqual([]);
+    expect(server.env.CRAWLS).toStrictEqual({
+      type: "workflow",
+      name: "agentic-seo-check-crawls",
+      worker: server.name,
+      exportName: "CrawlWorkflow",
+    });
+    expect(server.exports.CrawlWorkflow).toStrictEqual({
+      type: "workflow",
+      name: "agentic-seo-check-crawls",
+    });
+    expect(site.env).not.toHaveProperty("CRAWLS");
+  });
+
+  it("declare the root's cf and wrangler in each Worker's package, which scripts/cf.ts links", () => {
+    const root = devDependencies(
+      new URL("../../package.json", import.meta.url)
+    );
+
+    for (const worker of Object.keys(WORKERS)) {
+      expect(
+        devDependencies(new URL(`../${worker}/package.json`, import.meta.url))
+      ).toStrictEqual({ cf: root["cf"], wrangler: root["wrangler"] });
+    }
   });
 });

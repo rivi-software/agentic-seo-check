@@ -28,7 +28,7 @@ const limiter = (limit: number): RateLimit => {
   };
 };
 
-/** The Worker's bindings, as wrangler.jsonc sets them, in memory. */
+/** The Worker's bindings, as mcp/cloudflare.config.ts sets them, in memory. */
 const fakeEnv = (overrides: Partial<LimitsEnv> = {}) => {
   const points: AnalyticsEngineDataPoint[] = [];
   const waiting: Promise<unknown>[] = [];
@@ -317,7 +317,7 @@ describe("the hosted server's limits", () => {
         })
       )
     ).resolves.toBe("admitted");
-    // The refusal states the limit wrangler.jsonc sets; this binding allows none.
+    // The refusal states the limit mcp/cloudflare.config.ts sets; this binding allows none.
     await expect(refusalOf(profile.startCall(INLINE))).resolves.toContain(
       "started 30 tool calls"
     );

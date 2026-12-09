@@ -5,7 +5,7 @@ import { auditHtml } from "../../src/core/audit.ts";
 import { BOT_ORIGIN, ORIGIN } from "../src/limits.ts";
 import { crawlerPage, landingPage } from "../src/pages.ts";
 
-/** The daily limits as wrangler.jsonc sets them. */
+/** The daily limits as mcp/cloudflare.config.ts sets them. */
 const DAILY = {
   DAILY_REQUESTS: 100_000,
   CALLER_SITES: 10,
@@ -56,7 +56,7 @@ describe("the hosted server's pages", () => {
     expect(problems(landing.findings)).toStrictEqual([]);
   });
 
-  it("state the limits wrangler.jsonc sets", () => {
+  it("state the limits mcp/cloudflare.config.ts sets", () => {
     const html = landingPage(DAILY);
 
     for (const limit of [

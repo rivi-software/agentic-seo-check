@@ -1,10 +1,10 @@
 /**
- * The Workers as Cloudflare runs them: built by Wrangler with the same defines as a deploy, run in
+ * The Workers as Cloudflare runs them: built by Wrangler from the configurations cf deploys, run in
  * workerd, and driven over Streamable HTTP by the SDK's client, as test/mcp.test.ts drives the
  * local server over stdio. The Workers' own requests go to `site`, never to the internet.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
@@ -29,13 +29,8 @@ import { auditAeoHtml } from "../../src/core/aeo/audit.ts";
 import { auditHtml } from "../../src/core/audit.ts";
 import { HOSTED_LIMITS } from "../../src/core/hosted.ts";
 import { POSTHOG_HOST } from "../../src/telemetry/posthog.ts";
-import {
-  defines,
-  readConfig,
-  readVersion,
-  SERVER_CONFIG,
-  SITE_CONFIG,
-} from "../scripts/defines.ts";
+import type { Worker } from "../scripts/defines.ts";
+import { readConfig, readVersion } from "../scripts/defines.ts";
 import { SERVER_PATHS } from "../src/limits.ts";
 import { PDFMAKE_PATH } from "../src/site/files.ts";
 import { PDF_FONT_DIR, PDF_FONTS } from "../src/site/pdf.ts";
@@ -383,37 +378,74 @@ const newRegistry = () => mkdtempSync(`${tmpdir()}/agentic-seo-check-workers-`);
 const registry = newRegistry();
 
 interface StartOptions {
-  /** The configuration in hosted/: the MCP server's, or the website's. */
-  config?: string;
+  /** The Worker: the MCP server's, or the website's. */
+  worker?: Worker;
   /** The dev registry the Worker joins; none by default. */
   registry?: string;
   /** Variables that replace the configuration's. */
   vars?: Record<string, number>;
+  /** Bindings the Worker goes without. */
+  without?: string[];
 }
 
+/** The starts in turn: each reads its configuration from the working directory (startIn). */
+let starting: Promise<unknown> = Promise.resolve();
+
 /**
- * Starts the Worker of `config` in workerd, answering as `origin`: Wrangler's dev server gives
+ * Starts a Worker in its own directory, hosted/mcp/ or hosted/site/: Wrangler reads
+ * cloudflare.config.ts and wrangler.config.ts from the working directory, as cf does, and takes no
+ * path to them. The directory is the Worker's until it is ready.
+ */
+const startIn = (
+  which: Worker,
+  options: Parameters<typeof unstable_startWorker>[0]
+) => {
+  const started = starting.then(async () => {
+    const before = process.cwd();
+
+    process.chdir(new URL(`../${which}/`, import.meta.url).pathname);
+
+    try {
+      const running = await unstable_startWorker(options);
+
+      await running.ready;
+
+      return running;
+    } finally {
+      process.chdir(before);
+    }
+  });
+
+  starting = started.catch(() => null);
+
+  return started;
+};
+
+/**
+ * Starts the Worker `worker` in workerd, answering as `origin`: Wrangler's dev server gives
  * every request one hostname, whatever address it was sent to.
  */
 const start = (
   origin: string,
-  { config = SERVER_CONFIG, registry: joins, vars = {} }: StartOptions = {}
+  {
+    worker: which = "mcp",
+    registry: joins,
+    vars = {},
+    without = [],
+  }: StartOptions = {}
 ) =>
-  unstable_startWorker({
-    config: new URL(`../${config}`, import.meta.url).pathname,
-    build: {
-      define: defines(config),
-      // The configuration's build command runs in hosted/, as `wrangler` does.
-      custom: { workingDirectory: new URL("../", import.meta.url).pathname },
-    },
+  startIn(which, {
     bindings: {
       POSTHOG_HOST: { type: "plain_text", value: POSTHOG },
       CRUX_API_KEY: { type: "secret_text", value: CRUX_KEY },
       // No Browser Run (issue #230): locally Wrangler would launch a real Chrome, which no test
       // does. The premium server then answers a render with the tool.render-unavailable finding.
-      ...(config === SERVER_CONFIG && {
+      ...(which === "mcp" && {
         BROWSER: { type: "json", value: null },
       }),
+      ...Object.fromEntries(
+        without.map((binding) => [binding, { type: "json", value: null }])
+      ),
       ...Object.fromEntries(
         Object.entries(vars).map(([name, value]) => [
           name,
@@ -422,6 +454,7 @@ const start = (
       ),
     },
     dev: {
+      experimentalNewConfig: true,
       origin: { hostname: new URL(origin).hostname, secure: true },
       server: { hostname: "127.0.0.1", port: 0 },
       inspector: false,
@@ -486,8 +519,14 @@ const start = (
             ? worker
             : website;
 
-          return to.fetch(request.url, {
+          const answer = await to.fetch(request.url, {
             headers: { accept: request.headers.get("accept") ?? "" },
+          });
+
+          // As a Response of Node's own: Wrangler types the outbound handler's answer so.
+          return new Response(await answer.arrayBuffer(), {
+            status: answer.status,
+            headers: Object.fromEntries(answer.headers),
           });
         }
 
@@ -521,7 +560,7 @@ const startWebsite = async (
 ) => {
   await fetchRead(server, `${ORIGIN}/crawler`);
 
-  return start(origin, { config: SITE_CONFIG, registry: joins, vars });
+  return start(origin, { worker: "site", registry: joins, vars });
 };
 
 describe("the hosted Worker in workerd", () => {
@@ -1856,15 +1895,11 @@ describe("the hosted Worker in workerd", () => {
     const EXPLORER = `${ORIGIN}/cdn-cgi/local/explorer/api`;
     // The ids as the configuration names them, so the tests keep working once RIVI puts the real
     // database's and namespace's ids there in place of the placeholders.
-    const serverConfig = readConfig(SERVER_CONFIG);
+    const { env: serverEnv } = readConfig("mcp");
 
-    const ACCOUNTS_ID: string = serverConfig.d1_databases.find(
-      (database: { binding: string }) => database.binding === "ACCOUNTS"
-    )?.database_id;
+    const ACCOUNTS_ID = serverEnv.ACCOUNTS.id;
 
-    const OAUTH_KV_ID: string = serverConfig.kv_namespaces.find(
-      (namespace: { binding: string }) => namespace.binding === "OAUTH_KV"
-    )?.id;
+    const OAUTH_KV_ID = serverEnv.OAUTH_KV.id;
 
     const SqlAnswer = z.object({
       result: z.array(
@@ -2376,37 +2411,7 @@ describe("the hosted Worker in workerd", () => {
     });
 
     it("answer an anonymous /mcp without the premium server's KV and database", async () => {
-      // The configuration without OAUTH_KV and ACCOUNTS, in .generated/ (git-ignored), its relative
-      // paths written from there.
-      const config = readConfig(SERVER_CONFIG);
-      const file = ".generated/wrangler.no-premium.json";
-      const path = new URL(`../${file}`, import.meta.url);
-
-      writeFileSync(
-        path,
-        JSON.stringify({
-          name: config.name,
-          main: config.main,
-          compatibility_date: config.compatibility_date,
-          compatibility_flags: config.compatibility_flags,
-          rules: config.rules,
-          build: { command: config.build.command },
-          alias: Object.fromEntries(
-            Object.entries(config.alias ?? {}).map(([from, to]) => [
-              from,
-              `../${String(to).replace(/^\.\//u, "")}`,
-            ])
-          ),
-          ratelimits: config.ratelimits,
-          durable_objects: config.durable_objects,
-          migrations: config.migrations,
-          send_email: config.send_email,
-          // .dev.vars is not read from .generated/: the Durable Object without a jurisdiction, as there.
-          vars: { ...config.vars, STATE_JURISDICTION: "none" },
-        })
-      );
-
-      const bare = await start(ORIGIN, { config: file });
+      const bare = await start(ORIGIN, { without: ["OAUTH_KV", "ACCOUNTS"] });
 
       try {
         await bare.ready;
@@ -2415,7 +2420,6 @@ describe("the hosted Worker in workerd", () => {
         expect(res.status).toBe(200);
       } finally {
         await bare.dispose();
-        rmSync(path);
       }
     });
   });

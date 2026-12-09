@@ -3,9 +3,9 @@
  * Streamable HTTP at /mcp with the hosted tools of `createMcpServer`, and serves the pages that say
  * how to use it and what its requests are. The project's website is a Worker of its own
  * (src/site/worker.ts), so it deploys apart from the server. Both answer on one hostname (issue
- * #168): this Worker's routes there are its own paths only (wrangler.jsonc), and the files its
- * pages load come from the website. The premium server (issue #229) is this Worker too, on its own
- * hostname: src/premium/ has it, and `premiumRequest` sends it its requests.
+ * #168): this Worker's routes there are its own paths only (mcp/cloudflare.config.ts), and the
+ * files its pages load come from the website. The premium server (issue #229) is this Worker too,
+ * on its own hostname: src/premium/ has it, and `premiumRequest` sends it its requests.
  */
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 
@@ -134,7 +134,7 @@ const handleMcp = async (
   );
 
   const premium = as !== undefined;
-  // The limits' view of the bindings, which names the optional secrets Wrangler's Env leaves out.
+  // The limits' view of the bindings, which names the optional secrets the generated Env lacks.
   const limitsEnv: LimitsEnv = env;
 
   // A request that calls no tool, as nearly all are, needs nothing of the caller's (issue #211).

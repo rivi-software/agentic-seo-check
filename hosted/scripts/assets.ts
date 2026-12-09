@@ -39,7 +39,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 import type * as Sources from "./asset-sources.ts";
-import { defines, readConfig, SITE_CONFIG, WORKERD_STUBS } from "./defines.ts";
+import { defines, readConfig, WORKERD_STUBS } from "./defines.ts";
 
 const hosted = new URL("../", import.meta.url);
 const target = new URL(".generated/assets/", hosted);
@@ -57,7 +57,7 @@ const loadSources = async () => {
     platform: "node",
     logLevel: "warning",
     outfile: bundled,
-    define: defines(SITE_CONFIG),
+    define: defines("site"),
     alias: WORKERD_STUBS,
   });
 
@@ -134,9 +134,7 @@ const headerRules = (rules: [string, Record<string, string>][]): string =>
     .join("");
 
 // The ingestion host the pages start posthog-js with; the analytics are off while it is empty.
-// Wrangler's types for its config come from a package it bundles, so they arrive untyped here;
-// configs.test.ts holds the var to a string.
-const host: string = readConfig(SITE_CONFIG).vars["POSTHOG_HOST"] ?? "";
+const host = readConfig("site").env.POSTHOG_HOST.value;
 
 // posthog-js and its recorder bundle while the Worker's modules do.
 const [sources, posthog] = await Promise.all([
