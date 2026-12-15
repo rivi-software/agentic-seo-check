@@ -29,6 +29,7 @@ Start from the template, answer each section, and delete its guidance comments, 
 
 - **Problem** opens with who is affected and ends with `Closes #<number>`. A stacked pull request adds "Stacked on #<number>: review that first."
 - **Release.** The changeset line names the bump of the file in `.changeset/`. Deploys on merge is yes when `git diff --name-only origin/main...HEAD` lists a path the `paths:` filter of `.github/workflows/deploy-hosted.yml` matches.
+- **Screenshots.** Upload them with `pnpm -s run pr-assets before.png after.png` (or one at a time with `--alt "<what it shows>"`) and paste the Markdown lines it prints. The files go to the public `rivi-software/pr-assets-oss`, filed under this branch, never into this repository, and a weekly job there removes them 30 days after the branch's last pull request closed.
 - **Agent context.** Agent is the tool and the session's exact model, such as "Claude Code, Opus 5.5". Skills lists every skill that ran.
 - **Length.** About 150 words outside code blocks, diagrams and `<details>`. A body that needs far more is a reason to suggest a stack to the person directing the work.
 

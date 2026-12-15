@@ -12,7 +12,7 @@ Closes #
 ## Changes
 
 <!-- For each change someone can notice, what they now see or do differently: a finding that appears or goes quiet, a new option, tool or field, a different report, a page on the website. Then, briefly, the code that does it. Mark the rest as mechanical, so a reviewer knows nothing users notice hides in it. -->
-<!-- Show it. A rule: the finding before and after, on a real page or a fixture. The text report: the terminal output. The website: screenshots before and after, in light and dark. -->
+<!-- Show it. A rule: the finding before and after, on a real page or a fixture. The text report: the terminal output. The website: screenshots before and after, in light and dark; an agent uploads them with `pnpm -s run pr-assets <file>…` and pastes the Markdown it prints. -->
 <!-- A change to how parts fit together (the two Workers and the Durable Object, the crawl and the fetch gate, a pipeline in CI): one sentence that states the change, then a Mermaid flowchart before and one after. -->
 
 ## How did you test this code?
