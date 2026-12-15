@@ -88,8 +88,10 @@ const OPTIONS: BackgroundCrawlOptions = {
   includeInfo: false,
 };
 
-const START = new Date("2026-11-24T10:00:00.000Z");
-const END = new Date("2026-11-24T10:02:00.000Z");
+// Today, to the minute: the store and the Workflow's step read the clock, and a crawl kept on a
+// fixed day would have run out once CRAWL_DAYS passed it.
+const START = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+const END = new Date(START.getTime() + 2 * 60_000);
 const EXPIRES = new Date(START.getTime() + CRAWL_DAYS * 86_400_000);
 
 /** A value as the bucket gives it back: JSON, which drops the keys whose value is undefined. */
