@@ -6,9 +6,9 @@
 import { z } from "zod";
 
 export interface TurnstileEnv {
-  /** Turnstile's public site key (wrangler.site.jsonc); empty until the widget exists. */
+  /** Turnstile's public site key (site/cloudflare.config.ts); empty until the widget exists. */
   TURNSTILE_SITE_KEY: string;
-  /** Turnstile's secret key, a Worker secret (`wrangler secret put TURNSTILE_SECRET_KEY`). */
+  /** Turnstile's secret key, a Worker secret (`pnpm run site:secret TURNSTILE_SECRET_KEY`). */
   TURNSTILE_SECRET_KEY?: string;
 }
 

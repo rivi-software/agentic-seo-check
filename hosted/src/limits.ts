@@ -36,7 +36,7 @@ declare const HOSTED_RATE_LIMITS: Record<
 /**
  * The one hostname of the website and the MCP server (issue #168). The website's Worker has it as
  * its custom domain (src/site/worker.ts); the MCP server's Worker takes routes on it for its own
- * paths (wrangler.jsonc), which Cloudflare puts before the custom domain.
+ * paths (mcp/cloudflare.config.ts), which Cloudflare puts before the custom domain.
  */
 export {
   MCP_URL,
@@ -45,8 +45,8 @@ export {
 } from "../../src/brand.js";
 
 /**
- * The MCP server's own paths on ORIGIN, which its Worker's routes take (wrangler.jsonc); the
- * website's Worker has the rest. configs.test.ts holds the routes to this list.
+ * The MCP server's own paths on ORIGIN, which its Worker's routes take (mcp/cloudflare.config.ts);
+ * the website's Worker has the rest. configs.test.ts holds the routes to this list.
  */
 export const SERVER_PATHS: readonly string[] = [
   "/mcp",
@@ -124,7 +124,7 @@ export const rateLimit = (name: LimitName): RateLimitText => {
   const config = HOSTED_RATE_LIMITS[name];
 
   if (!config) {
-    throw new Error(`wrangler.jsonc has no rate limit ${name}.`);
+    throw new Error(`mcp/cloudflare.config.ts has no rate limit ${name}.`);
   }
 
   return {
@@ -236,7 +236,10 @@ export type DailyLimits = Pick<
   "DAILY_REQUESTS" | "CALLER_SITES" | "PLATFORM_SITES"
 >;
 
-/** The bindings and variables the limits use (wrangler.jsonc, and wrangler.site.jsonc alike). */
+/**
+ * The bindings and variables the limits use, in both Workers' configurations alike
+ * (shared.config.ts).
+ */
 export interface LimitsEnv extends StateEnv<DayCounter>, CruxEnv, PsiEnv {
   MODE: string;
   DAILY_REQUESTS: number;

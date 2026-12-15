@@ -28,7 +28,7 @@ Each one holds before the pull request opens:
 Start from the template, answer each section, and delete its guidance comments, the closing rules included. Then:
 
 - **Problem** opens with who is affected and ends with `Closes #<number>`. A stacked pull request adds "Stacked on #<number>: review that first."
-- **Release.** The changeset line names the bump of the file in `.changeset/`. Deploys on merge is yes when `git diff --name-only origin/main...HEAD` lists a path the `paths:` filter of `.github/workflows/deploy-hosted.yml` matches.
+- **Release.** The changeset line names the bump of the file in `.changeset/`. Deploys on merge is yes when `git diff --name-only origin/main...HEAD` lists a path the build watch paths in `hosted/README.md` (Deploys) include and do not exclude.
 - **Agent context.** Agent is the tool and the session's exact model, such as "Claude Code, Opus 5.5". Skills lists every skill that ran.
 - **Length.** About 150 words outside code blocks, diagrams and `<details>`. A body that needs far more is a reason to suggest a stack to the person directing the work.
 

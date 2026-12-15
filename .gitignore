@@ -4,10 +4,12 @@ coverage/
 *.log
 .DS_Store
 .seo-reports/
-# hosted/: Wrangler's local state, and the types `wrangler types` writes before each typecheck.
+# hosted/mcp/ and hosted/site/: cf's builds, types and local state, and Wrangler's, which cf builds
+# with.
+.cloudflare/
 .wrangler/
-hosted/worker-configuration.d.ts
 # hosted/: the website's static assets, which scripts/assets.ts writes before each build.
 hosted/.generated/
-# hosted/: local secrets (Stripe test keys), which scripts/wrangler.ts passes to `dev`. .dev.vars is committed.
+# hosted/: local secrets (Stripe test keys), which scripts/cf.ts passes to `dev`. .dev.vars is
+# committed.
 hosted/.dev.secrets

@@ -42,7 +42,7 @@ export interface StateEnv<T> {
  * its data in the EU, and a Worker anywhere may still call it. While a day's key exists, the codes
  * of that day's sites are pseudonymous personal data, and RIVI's privacy policy keeps data in the
  * EU where it can. Both Workers ask for the object here, and deploy together from the same commit
- * (deploy-hosted.yml), so the website never counts in another object than the MCP server.
+ * (`pnpm run hosted:deploy-all`), so the website never counts in another object than the MCP server.
  */
 export const globalState = <T>(env: StateEnv<T>): T =>
   (env.STATE_JURISDICTION === "none"
@@ -58,10 +58,10 @@ export const globalState = <T>(env: StateEnv<T>): T =>
  * Cron Trigger refreshes. One object, named "global" in the EU jurisdiction (`globalState`), holds
  * them.
  *
- * The website's Worker binds this class too (wrangler.site.jsonc), so its form counts in the same
- * day, but the object runs the code the MCP server last deployed. deploy-hosted.yml deploys the MCP
- * server first and the website seconds later, so in between the website's previous code calls this
- * one: keep the methods additive.
+ * The website's Worker binds this class too (site/cloudflare.config.ts), so its form counts in the
+ * same day, but the object runs the code the MCP server last deployed. `hosted:deploy-all` deploys
+ * the MCP server first and the website seconds later, so in between the website's previous code
+ * calls this one: keep the methods additive.
  */
 export class HostedState extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
