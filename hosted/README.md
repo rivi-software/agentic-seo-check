@@ -39,6 +39,7 @@ pnpm run site:build      # bundle the website as a deploy does, into site/.cloud
 pnpm run hosted:test     # their limits and pages in Node, and both bundles in workerd
 pnpm run hosted:deploy   # deploy the MCP server (needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID)
 pnpm run site:deploy     # deploy the website (the same)
+pnpm run hosted:deploy-all  # what Workers Builds runs: the MCP server, both databases' migrations, the website
 pnpm run hosted:secret <NAME>  # set a secret of the MCP server's Worker; site:secret the website's
 pnpm run --silent hosted:key  # print a new Web Bot Auth key for the secret WEB_BOT_AUTH_KEYS
 ```
@@ -117,7 +118,7 @@ The deploy fails until these exist:
 1. **The database and the namespace**, created once in the EU, with their ids in the configurations (done):
    - `pnpm exec wrangler d1 create agentic-seo-check-accounts --jurisdiction eu`, its id in `shared.config.ts`.
    - `pnpm exec wrangler kv namespace create agentic-seo-check-oauth --jurisdiction eu`, its id in `mcp/cloudflare.config.ts`.
-   - The deploy job applies the database's migrations before the website (`pnpm run site:migrate-accounts`); run it by hand once before the first deploy to check it.
+   - Each deploy applies the database's migrations before the website (`pnpm run site:migrate-accounts`, in `hosted:deploy-all`); run it by hand once before the first deploy to check it.
 2. **The custom domain `premium.agentic-seo.org`**: `mcp/cloudflare.config.ts` asks for it, and the first deploy creates the record, so the name must be free.
 3. **The Turnstile widget** of step 7 gets `premium.agentic-seo.org` in its hostnames: the premium sign-in uses it.
 4. **Stripe** (sandbox first, then live):
@@ -135,15 +136,31 @@ The deploy fails until these exist:
 
 ## Deploys
 
-[`deploy-hosted.yml`](../.github/workflows/deploy-hosted.yml) deploys both Workers with each push to `main` that changes what their bundles are built from (`src/`, `hosted/` but its tests and docs, `package.json`, the lockfile), in one job: the MCP server first, then the website's new D1 migrations (`pnpm run site:migrate` for the waitlist's database, then `pnpm run site:migrate-accounts` for the accounts' database, `migrations-accounts/`; each applies a migration once), then the website. A release is such a push too: its version commit changes the version in `package.json`, which both bundles carry. So a fix reaches both as soon as it is merged, before the release that brings it to npm; between releases they run `main` under the last release's version number. A change to a limit or `MODE` goes live when it is merged.
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) deploys both Workers with each push to `main` that changes what their bundles are built from, in one build: the MCP server first, then the website's new D1 migrations (`pnpm run site:migrate` for the waitlist's database, then `pnpm run site:migrate-accounts` for the accounts' database, `migrations-accounts/`; each applies a migration once), then the website. A release is such a push too: its version commit changes the version in `package.json`, which both bundles carry. So a fix reaches both as soon as it is merged, before the release that brings it to npm; between releases they run `main` under the last release's version number. A change to a limit or `MODE` goes live when it is merged.
+
+Only the MCP server's Worker, `agentic-seo-check-mcp`, is connected to the repository, and its deploy command, `pnpm run hosted:deploy-all`, deploys the website too. Workers Builds builds each connected Worker on its own and in no set order, so a second connection on the website's Worker could deploy it before the MCP server's Durable Object has its code (see below), or before its databases have their migrations. The website's Worker has no Git connection; its deploys show in the MCP server's build log. Its settings live in Cloudflare, not in this repository (**Workers & Pages** > `agentic-seo-check-mcp` > **Settings** > **Build**), and are these:
+
+| Setting | Value |
+| --- | --- |
+| Git repository and branch | `rivi-software/agentic-seo-check`, `main` |
+| Root directory | `/` (the repository's root, whose `package.json` and lockfile pnpm installs from) |
+| Build command | `pnpm run hosted:verify` (the typecheck, both bundles and the workerd tests, as CI runs them) |
+| Deploy command | `pnpm run hosted:deploy-all` |
+| Builds for non-production branches | off: a preview of the MCP server's Worker would bind the live Durable Object and databases |
+| Build watch paths, include | `src/*`, `hosted/*`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.node-version` |
+| Build watch paths, exclude | `hosted/test/*`, `*.md` |
+| API token | the deploy token of step 2 below |
+| Build variables | `CF_SEND_TELEMETRY=false` (`scripts/cf.ts` sets it too) |
+
+The build image takes Node.js from `.node-version` and pnpm from `packageManager` in `package.json`, and installs with the lockfile before the build command. Those watch paths decide whether a merge deploys: a pull request's "Deploys on merge" is yes when its diff changes a path they include and do not exclude. A push of more than 20 commits, or with no changes, builds whatever its paths.
 
 A deploy shows on a visitor's next page load ([issue #160](https://github.com/rivi-software/agentic-seo-check/issues/160)). The pages and the files that keep their address (robots.txt, the sitemap, llms.txt) go out with `cache-control: no-cache` and an ETag of their bytes (`src/fresh.ts`), so a browser asks again on every visit and gets a 304 while nothing changed. The fixed files (`/site.js`, `/ph.js`, `/ph-recorder.js`, `/pdfmake.js`, the icon, the fonts and the share images) are Workers Static Assets ([issue #202](https://github.com/rivi-software/agentic-seo-check/issues/202)), which `scripts/assets.ts` writes into `.generated/assets/` before each build and Cloudflare serves before the website's Worker runs, with no invocation: the scripts and the icon with `no-cache` from the directory's `_headers`, and the ETag and 304 from Cloudflare's asset server. The fonts are served `immutable` and stay in a browser for a year: a changed font takes a new path in `FONT_PATHS` (`src/ui/style.ts`), and a changed font of a report's PDF a new file name in `PDF_FONTS` (`src/site/pdf.ts`).
 
-Run **Deploy the hosted server** by hand on `main` to deploy both again, after a failed run for instance. To roll both back, run it on an earlier release tag from v0.13.0 on (`gh workflow run deploy-hosted.yml --ref v0.13.0`), which runs that tag's workflow on that tag's code. An earlier tag has no Worker of its own for the website, and its MCP deploy takes `agentic-seo.rivi.software` back to the MCP server's Worker. A tag from before [issue #168](https://github.com/rivi-software/agentic-seo-check/issues/168) drops the routes and the Custom Domain on `agentic-seo.org`, since a deploy sets a Worker's whole list of them: the site and `/mcp` go dark there until `main` deploys again, though the former hostnames keep working. The next push to `main` that changes a bundle deploys `main` again.
+To deploy both again, after a failed build for instance, retry the latest build of `agentic-seo-check-mcp` in the dashboard (**Deployments**, the build's **Retry**) or with `cf builds retry`. To roll back, take each Worker back to an earlier version in its **Deployments** (*Rollback*), or with `cf workers deployments create`: the website first, then the MCP server, so the website's code never runs ahead of the Durable Object's. A rollback leaves the D1 tables as they are, which is one more reason a migration only adds. The next push to `main` that changes a bundle deploys `main` again.
 
-The job runs in the GitHub environment `hosted`, which holds the Cloudflare token, so no other job sees it. A run deploys the commit it runs on and refuses any ref but `main` and release tags, so no input can hand the token other code. A push while a deploy runs waits for it, and of the pushes waiting only the newest deploys, since it carries the others' changes.
+Workers Builds runs only for pushes to `main`, and only Cloudflare holds the deploy token: no GitHub workflow or pull request sees it. A push while a build runs queues behind it.
 
-The website binds the MCP server's Durable Object, which runs the code the MCP server last deployed. The job deploys the MCP server first and the website straight after, and never the website when the MCP server's deploy failed, so the website's code never runs ahead of the object's. For the seconds in between, and when the website's deploy fails, the website's previous code calls the new object: keep the object's methods additive. Both Workers ask for the object through `globalState` in `src/state.ts`, from the same commit, so the two never count in different objects.
+The website binds the MCP server's Durable Object, which runs the code the MCP server last deployed. `hosted:deploy-all` deploys the MCP server first and the website straight after, and never the website when the MCP server's deploy failed, so the website's code never runs ahead of the object's. For the seconds in between, and when the website's deploy fails, the website's previous code calls the new object: keep the object's methods additive. Both Workers ask for the object through `globalState` in `src/state.ts`, from the same commit, so the two never count in different objects.
 
 Each Worker has its own `MODE`. The MCP server's (`mcp/cloudflare.config.ts`) is `open`, `no-crawls` (crawls are refused, single page audits work) or `closed` (every tool call is refused, with the local server as the way out); the website's (`site/cloudflare.config.ts`) is `open`, `no-crawls` (the form audits a homepage alone) or `closed` (the form is off). To pause both, change both and merge the change.
 
@@ -152,8 +169,8 @@ Each Worker has its own `MODE`. The MCP server's (`mcp/cloudflare.config.ts`) is
 Once, before the first deploy:
 
 1. **Workers Paid** on the Cloudflare account, for the CPU an audit needs (the Free plan stops a request at 10 ms).
-2. **A Cloudflare API token** for deploys: start from the *Edit Cloudflare Workers* template, and limit it to the account and the zones `agentic-seo.org` and `rivi.software`: the deploy sets the routes and Custom Domains of both. Cloudflare cannot limit a token to one Worker; the GitHub environment keeps it from every other job.
-3. **The GitHub environment `hosted`**, with the secret `CLOUDFLARE_API_TOKEN` and the variable `CLOUDFLARE_ACCOUNT_ID`. Limit its deployment branches and tags to `main` and `v*`.
+2. **A Cloudflare API token** for deploys: start from the *Edit Cloudflare Workers* template, add *D1: Edit* on the account (for the migrations), and limit it to the account and the zones `agentic-seo.org` and `rivi.software`: the deploy sets the routes and Custom Domains of both. The token Workers Builds makes for itself lacks D1, so choose this one as the build's API token. Cloudflare cannot limit a token to one Worker.
+3. **Workers Builds on `agentic-seo-check-mcp`**: connect the GitHub repository (the Cloudflare Workers and Pages GitHub App, on `rivi-software/agentic-seo-check` only) to the MCP server's Worker, with the settings in [Deploys](#deploys). Leave the website's Worker unconnected.
 4. **The hostnames free:** a Custom Domain cannot be created where `agentic-seo.org`, `agentic-seo.rivi.software` or `mcp.agentic-seo.rivi.software` already has a CNAME record, and a parked record a registrar left at `agentic-seo.org` keeps it too. The first deploy creates the DNS records and the certificates; the MCP server's routes on `agentic-seo.org` work once the website's deploy has created its record.
 5. **A billing notification** on the account, for usage past what Workers Paid includes.
 6. **A privacy notice and terms of use** on rivi.software (#33 needs their URLs too). The server's page states what the server records and for how long; the privacy notice should say the same, and name Cloudflare as processor, and PostHog for the analytics (issue #57).
@@ -204,7 +221,7 @@ Once, before the first deploy:
     A path the Workers serve one day under `/wp-admin` or `/.env`, or ending in `.php` anywhere (`/api.php` too), needs the rule changed first. `curl -I https://agentic-seo.org/wp-admin/install.php` answers 403 with `server: cloudflare` and no `content-security-policy`, which the Worker's pages carry.
 
 14. **The premium waitlist** ([issue #232](https://github.com/rivi-software/agentic-seo-check/issues/232)):
-    1. The database, once: `pnpm exec wrangler d1 create agentic-seo-check-waitlist --jurisdiction eu`, with its id in `site/cloudflare.config.ts`. The deploy job applies each new migration in `migrations/` before it deploys the website (`pnpm run site:migrate`), so its API token needs *D1: Edit* on the account. A migration only adds, since the website's previous code runs on the new tables until its deploy is done.
+    1. The database, once: `pnpm exec wrangler d1 create agentic-seo-check-waitlist --jurisdiction eu`, with its id in `site/cloudflare.config.ts`. Each deploy applies the new migrations in `migrations/` before it deploys the website (`pnpm run site:migrate`, in `hosted:deploy-all`), so the build's API token needs *D1: Edit* on the account. A migration only adds, since the website's previous code runs on the new tables until its deploy is done.
     2. The sender: `WAITLIST_FROM` must be on a domain onboarded to Email Service (`pnpm exec wrangler email sending list`), and in the binding's `allowed_sender_addresses`. It is `premium@rivi.software`; to send from `agentic-seo.org`, onboard it with `wrangler email sending enable agentic-seo.org` and change both.
     3. The privacy policy at help.rivi.software says what the waitlist keeps, for what, and for how long, before the page goes live.
 

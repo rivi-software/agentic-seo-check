@@ -1,6 +1,6 @@
 /**
  * The website (issue #39), a Worker of its own beside the MCP server's (../mcp/). Both deploy with
- * each change to main, the MCP server first (deploy-hosted.yml). Run it through
+ * each change to main, the MCP server first (`pnpm run hosted:deploy-all`). Run it through
  * `pnpm run site:dev|site:build|site:deploy`, which run cf in this directory; its build settings
  * are in wrangler.config.ts. What both Workers share is in ../shared.config.ts.
  */
@@ -60,7 +60,7 @@ export default defineConfig({
       }),
       ...SHARED_BINDINGS,
       // The premium waitlist (issue #232): the addresses, their answers and when each was
-      // confirmed, in the EU. Its tables are in migrations/, which the deploy job applies before it
+      // confirmed, in the EU. Its tables are in migrations/, which each deploy applies before it
       // deploys the website (`pnpm run site:migrate`).
       WAITLIST: bindings.d1({
         name: "agentic-seo-check-waitlist",

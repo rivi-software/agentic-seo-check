@@ -57,6 +57,7 @@
     "hosted:test": "vitest run --config hosted/vitest.config.ts",
     "hosted:verify": "pnpm run hosted:check && pnpm run hosted:build && pnpm run site:build && pnpm run hosted:test",
     "hosted:deploy": "node hosted/scripts/cf.ts mcp deploy",
+    "hosted:deploy-all": "pnpm run hosted:deploy && pnpm run site:migrate && pnpm run site:migrate-accounts && pnpm run site:deploy",
     "hosted:secret": "node hosted/scripts/cf.ts mcp workers secrets update --worker agentic-seo-check-mcp --type secret_text",
     "hosted:key": "node hosted/scripts/web-bot-auth-key.ts",
     "hosted:og": "tsx hosted/scripts/og-image.ts",

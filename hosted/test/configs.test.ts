@@ -60,6 +60,11 @@ describe("the two Workers' configurations", () => {
       WAITLIST_SIGNUPS: { limit: 5, period: 60 },
     });
     expect(site.env.WAITLIST_SIGNUPS.namespace).toBe("35007");
+    // Sign-in codes for the premium accounts (issue #229), on both Workers' forms together.
+    expect(readRateLimits("mcp")).toMatchObject({
+      SIGN_IN_CODES: { limit: 5, period: 60 },
+    });
+    expect(server.env.SIGN_IN_CODES.namespace).toBe("35008");
     expect(readRateLimits("mcp")).not.toHaveProperty("WAITLIST_SIGNUPS");
   });
 

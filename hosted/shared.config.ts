@@ -23,7 +23,7 @@ export const RUNTIME = {
   // caller: the Durable Object, D1 databases and R2 bucket are all in the EU. It moves no RPC,
   // cron, Workflow or static asset. A rate limit, counted per location, counts where the Worker
   // runs.
-  placement: { mode: "smart" },
+  placement: { mode: "smart" as const },
   // Errors only, as the Worker logs them: no invocation logs, which carry request details.
   // Traces stay off (issue #208): the span of every outgoing fetch keeps url.full, url.path and
   // server.address, so a trace would hold the audited page's address and hostname, and no setting
@@ -119,7 +119,7 @@ export const SHARED_BINDINGS = {
   }),
   // The premium accounts (issue #229): an address, its Stripe customer and subscription, and
   // pending sign-in codes, in the EU jurisdiction. Its tables are in migrations-accounts/, which
-  // the deploy job applies before it deploys the website (`pnpm run site:migrate-accounts`).
+  // each deploy applies before it deploys the website (`pnpm run site:migrate-accounts`).
   ACCOUNTS: bindings.d1({
     name: "agentic-seo-check-accounts",
     id: "9136b689-56af-4781-aeb0-0a2be3381955",

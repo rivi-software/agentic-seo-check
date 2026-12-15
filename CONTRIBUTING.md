@@ -102,10 +102,9 @@ depot ci logs <run-id> --job <checks|node|verify>
 depot ci retry <run-id> --failed
 ```
 
-`.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
+The hosted Workers deploy through Cloudflare's Workers Builds, not a workflow here ([hosted/README.md](hosted/README.md#deploys)). `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
-- `deploy-hosted.yml`: the `hosted` environment's protection rule keeps the Cloudflare token to `main` and the release tags. Depot CI enforces no protection rules.
 - `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.
 
 GitHub's `workflows` permission keeps a token without it from changing `.github/workflows/`, but it does not guard `.depot/`. Depot CI runs `.depot/workflows/` as each branch has it. Read a change there as you would a change to `.github/workflows/`. Dependabot bumps an action in both directories in one pull request.
