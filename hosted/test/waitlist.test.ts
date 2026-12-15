@@ -386,7 +386,8 @@ describe("the premium waitlist", () => {
     });
 
     it("confirm from the button of a page that sends no referrer, whose browser sends Origin: null", async () => {
-      await send();
+      // The route reads the clock, so the link is sent now rather than on the fixed day.
+      await send(FORM, Date.now());
 
       const pressed = await route(
         `/premium/confirm/${lastToken("confirm")}`,

@@ -22,6 +22,7 @@ const settings = (config: typeof server) => ({
   compatibility_date: config.compatibility_date,
   compatibility_flags: config.compatibility_flags,
   limits: config.limits,
+  placement: config.placement,
   alias: config.alias,
   observability: config.observability,
   analytics_engine_datasets: config.analytics_engine_datasets,
@@ -37,6 +38,8 @@ const settings = (config: typeof server) => ({
 describe("the two Workers' configurations", () => {
   it("give the website the MCP server's runtime, limits, namespaces and dataset", () => {
     expect(settings(site)).toStrictEqual(settings(server));
+    // Smart Placement: each fetch handler runs near the EU state it calls, not beside the caller.
+    expect(server.placement).toStrictEqual({ mode: "smart" });
   });
 
   it("give the website each of the MCP server's rate limits as the server has it, and the website's own beside them", () => {

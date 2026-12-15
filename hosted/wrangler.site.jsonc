@@ -37,6 +37,9 @@
   "dev": { "port": 8788 },
   // A crawl from the form costs what the MCP server's does.
   "limits": { "cpu_ms": 120000 },
+  // Smart Placement, as the MCP server has it: the form's requests go to the same EU Durable Object,
+  // databases and bucket. The static assets are still served beside the visitor.
+  "placement": { "mode": "smart" },
   // The optional packages behind rendering and Lighthouse, which the website leaves out, as the MCP
   // server does.
   "alias": {

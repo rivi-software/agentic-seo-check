@@ -45,6 +45,10 @@
   // A crawl at the caps (100 pages, both audits) took 6 s of CPU on a laptop with 113 KB pages
   // (issue #73); Cloudflare's machines are slower and pages may be larger. Workers Paid allows 300 s.
   "limits": { "cpu_ms": 120000 },
+  // Smart Placement runs the fetch handler where its requests finish fastest rather than beside the
+  // caller: its Durable Object, D1 database and R2 bucket are all in the EU. It moves no RPC, cron,
+  // Workflow or static asset. A rate limit, counted per location, counts where the Worker runs.
+  "placement": { "mode": "smart" },
   // The optional packages behind rendering and Lighthouse, which the hosted server leaves out: each import
   // gets a module that fails to load, as a missing package does.
   "alias": {
