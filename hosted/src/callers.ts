@@ -82,7 +82,8 @@ const RANGES_FOR_MS = 3_600_000;
  * object without ranges, as a new one is until the Cron Trigger's first run at 03:17 UTC, gets them
  * fetched once, after the answer, rather than count ChatGPT's calls as calls from addresses until
  * then. The empty list is kept for the hour as any other, so a fetch that fails waits an hour
- * before the next. A fetch that fails is logged, and `report` hears it (issue #93).
+ * before the next. A fetch that fails is logged, and `report` hears it (issue #93). A read of the
+ * object that fails is logged, and the request goes on without the ranges it could not read.
  */
 export const openAiRangesReader = (): ((
   env: RangesEnv,
@@ -120,7 +121,21 @@ export const openAiRangesReader = (): ((
       return kept.ranges;
     }
 
-    const ranges = await globalState(env).openAiRanges();
+    let ranges: string[];
+
+    try {
+      ranges = await globalState(env).openAiRanges();
+    } catch (error) {
+      // The object can drop a call ("Network connection lost") as it restarts, a deploy among the
+      // causes. The ranges only name the caller, so the request goes on with the last ones read,
+      // or none, and the next request asks again.
+      console.error(
+        `Could not read OpenAI's ranges: ${error instanceof Error ? error.message : String(error)}`
+      );
+
+      return kept?.ranges ?? [];
+    }
+
     kept = { ranges, readAt: Date.now() };
 
     if (ranges.length === 0 && !fetching) {
