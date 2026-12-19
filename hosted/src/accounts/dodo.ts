@@ -366,11 +366,18 @@ export const verifyDodoSignature = (
   }
 };
 
-/** The fields of a webhook this reads; Dodo sends many more. */
+/**
+ * The fields of a webhook this reads; Dodo sends many more. `past_due_ends_at`, the end of a
+ * grace period, is in the webhook only, never in the API's subscription
+ * (https://docs.dodopayments.com/features/subscription).
+ */
 const DodoEvent = z.object({
   type: z.string(),
   timestamp: z.string(),
-  data: z.object({ subscription_id: z.string().optional() }),
+  data: z.object({
+    subscription_id: z.string().optional(),
+    past_due_ends_at: z.string().nullish(),
+  }),
 });
 
 const seconds = (iso: string): number | null => {
@@ -391,15 +398,56 @@ const accountOfSubscription = (
     : accountById(db, accountId);
 };
 
+/** Higher for a subscription that says more about what the customer has now. */
+const standing = (status: string): number => {
+  if (subscriptionPaid(status)) {
+    return 3;
+  }
+
+  if (blocksCheckout(status)) {
+    return 2;
+  }
+
+  return subscriptionEnded(status) ? 0 : 1;
+};
+
+/**
+ * The subscription an account shows, of all of its customer's to this product: a paid one before
+ * one that is not, a live one before a `pending` or an ended one, and of two alike the one paid
+ * further ahead. Two Checkouts can each start a subscription, so the one a webhook names is not
+ * always the one that counts.
+ */
+const currentOf = (
+  first: HeldSubscription,
+  rest: HeldSubscription[]
+): HeldSubscription => {
+  let best = first;
+
+  for (const each of rest) {
+    const byStanding = standing(each.status) - standing(best.status);
+
+    if (
+      byStanding > 0 ||
+      (byStanding === 0 &&
+        Date.parse(each.next_billing_date) > Date.parse(best.next_billing_date))
+    ) {
+      best = each;
+    }
+  }
+
+  return best;
+};
+
 /**
  * Applies a webhook to the account it names. Anything else (another type, an account deleted
  * since, an event older than the row's) is `ignored`, which the webhook still answers 2xx, so Dodo
  * does not retry it.
  *
- * A `subscription.*` event writes the subscription as Dodo holds it now, read from the API, not
- * the event's payload: Dodo does not deliver in order
+ * A `subscription.*` event writes the customer's current subscription (`currentOf`) as Dodo holds
+ * it now, read from the API, not the event's payload: Dodo does not deliver in order
  * (https://docs.dodopayments.com/developer-resources/webhooks), so whichever arrives last writes
- * the current state. A failed read throws BillingUnavailableError, so the webhook answers non-2xx
+ * the current state. A subscription in a grace period (`past_due`) is paid until the period the
+ * webhook names ends. A failed read throws BillingUnavailableError, so the webhook answers non-2xx
  * and Dodo retries.
  */
 export const applyDodoEvent = async (
@@ -443,20 +491,45 @@ export const applyDodoEvent = async (
     return "ignored";
   }
 
-  const periodEnd = seconds(subscription.next_billing_date);
   const account = await accountOfSubscription(db, subscription);
 
-  if (account === null || periodEnd === null) {
+  if (account === null) {
+    return "ignored";
+  }
+
+  const customerId = subscription.customer.customer_id;
+  const held = await subscriptionsOf(env, customerId);
+
+  const others = held.filter(
+    (each) =>
+      each.subscription_id !== subscription.subscription_id &&
+      (each.product_id === undefined ||
+        !env.DODO_PAYMENTS_PRODUCT ||
+        each.product_id === env.DODO_PAYMENTS_PRODUCT)
+  );
+
+  const current = currentOf(subscription, others);
+
+  const graceEnd =
+    current === subscription &&
+    current.status === "past_due" &&
+    data.past_due_ends_at
+      ? data.past_due_ends_at
+      : null;
+
+  const periodEnd = seconds(graceEnd ?? current.next_billing_date);
+
+  if (periodEnd === null) {
     return "ignored";
   }
 
   const written = await applySubscription(db, {
     accountId: account.id,
     currentPeriodEnd: periodEnd,
-    customerId: subscription.customer.customer_id,
+    customerId,
     eventAt,
-    status: subscription.status,
-    subscriptionId: subscription.subscription_id,
+    status: current.status,
+    subscriptionId: current.subscription_id,
   });
 
   return written ? "applied" : "ignored";

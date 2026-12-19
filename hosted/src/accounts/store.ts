@@ -18,10 +18,12 @@ export const subscriptionEnded = (status: string): boolean =>
 
 /**
  * Paid for now. Dodo keeps a trial, and a subscription canceled at the period's end, `active`
- * until the period ends.
+ * until the period ends; one whose renewal failed keeps access as `past_due` through the grace
+ * period, when the business has one (https://docs.dodopayments.com/features/subscription), and
+ * the account's period then ends with it.
  */
 export const subscriptionPaid = (status: string | null): boolean =>
-  status === "active";
+  status === "active" || status === "past_due";
 
 /**
  * Keeps the customer out of a new Checkout, which would start a second subscription beside it.
