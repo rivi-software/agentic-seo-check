@@ -109,6 +109,14 @@ const listing =
   () =>
     reply({ items: subscriptions });
 
+/** Dodo holds `held` for the customer, and lists it beside `others`. */
+const dodoHolds =
+  (held: DodoObject, ...others: DodoObject[]): Answer =>
+  (request) =>
+    request.path === "/subscriptions"
+      ? reply({ items: [held, ...others] })
+      : reply(held);
+
 const PAYMENT = {
   created_at: "2026-12-01T00:00:05Z",
   currency: "EUR",
@@ -532,11 +540,12 @@ describe("dodo payments", () => {
     let db: DatabaseSync;
     let ada: Account;
 
-    /** Dodo holds sub_1 for ada with `status`. */
-    const holding =
-      (status: string, fields: Record<string, DodoJson> = {}): Answer =>
-      () =>
-        reply(subscription("sub_1", status, { account_id: ada.id }, fields));
+    /** Dodo holds sub_1 for ada with `status`, and no other subscription. */
+    const holding = (
+      status: string,
+      fields: Record<string, DodoJson> = {}
+    ): Answer =>
+      dodoHolds(subscription("sub_1", status, { account_id: ada.id }, fields));
 
     beforeEach(async () => {
       db = migrated();
@@ -554,7 +563,10 @@ describe("dodo payments", () => {
           event("subscription.active", "2026-12-01T00:00:10Z", "active")
         )
       ).resolves.toBe("applied");
-      expect(routesOf(sent)).toStrictEqual(["GET /subscriptions/sub_1"]);
+      expect(routesOf(sent)).toStrictEqual([
+        "GET /subscriptions/sub_1",
+        "GET /subscriptions",
+      ]);
       await expect(accountById(d1Of(db), ada.id)).resolves.toMatchObject({
         billingEventAt: Date.parse("2026-12-01T00:00:10Z") / 1000,
         currentPeriodEnd: PERIOD_END_SECONDS,
@@ -600,8 +612,9 @@ describe("dodo payments", () => {
     });
 
     it("ignores a webhook for an account that does not exist", async () => {
-      answer = () =>
-        reply(subscription("sub_1", "active", { account_id: "acc_gone" }));
+      answer = dodoHolds(
+        subscription("sub_1", "active", { account_id: "acc_gone" })
+      );
 
       await expect(
         applyDodoEvent(
@@ -616,7 +629,7 @@ describe("dodo payments", () => {
       db.prepare("UPDATE accounts SET customer_id = 'cus_1' WHERE id = ?").run(
         ada.id
       );
-      answer = () => reply(subscription("sub_1", "active"));
+      answer = dodoHolds(subscription("sub_1", "active"));
 
       await expect(
         applyDodoEvent(
@@ -625,6 +638,50 @@ describe("dodo payments", () => {
           event("subscription.active", PERIOD_START)
         )
       ).resolves.toBe("applied");
+    });
+
+    it("keeps the customer's paid subscription when another one is cancelled", async () => {
+      answer = dodoHolds(
+        subscription("sub_1", "cancelled", { account_id: ada.id }),
+        subscription(
+          "sub_2",
+          "active",
+          {},
+          { next_billing_date: "2027-01-20T00:00:00Z" }
+        ),
+        subscription("sub_3", "active", {}, { product_id: "pdt_other" })
+      );
+
+      await applyDodoEvent(
+        ENV,
+        d1Of(db),
+        event("subscription.cancelled", "2026-12-05T00:00:00Z")
+      );
+
+      await expect(accountById(d1Of(db), ada.id)).resolves.toMatchObject({
+        currentPeriodEnd: Date.parse("2027-01-20T00:00:00Z") / 1000,
+        subscriptionId: "sub_2",
+        subscriptionStatus: "active",
+      });
+    });
+
+    it("keeps a subscription in its grace period paid until the period the webhook names", async () => {
+      answer = holding("past_due");
+
+      await applyDodoEvent(ENV, d1Of(db), {
+        business_id: "bus_1",
+        timestamp: "2026-12-05T00:00:00Z",
+        type: "subscription.past_due",
+        data: {
+          ...subscription("sub_1", "past_due"),
+          past_due_ends_at: "2026-12-12T00:00:00Z",
+        },
+      });
+
+      await expect(accountById(d1Of(db), ada.id)).resolves.toMatchObject({
+        currentPeriodEnd: Date.parse("2026-12-12T00:00:00Z") / 1000,
+        subscriptionStatus: "past_due",
+      });
     });
 
     it("ignores a subscription to another product", async () => {

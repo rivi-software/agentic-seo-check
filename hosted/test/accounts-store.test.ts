@@ -67,9 +67,42 @@ describe("accounts store", () => {
       customer_id: null,
       email: "ann@example.com",
       id: "acc_1",
+      stripe_customer_id: null,
+      stripe_event_at: null,
       subscription_id: null,
       subscription_status: null,
     });
+  });
+
+  it("keeps the columns the website's previous code names, so it runs on until its deploy", () => {
+    const old = new DatabaseSync(":memory:");
+
+    old.exec(ACCOUNTS_SCHEMA);
+
+    expect(() =>
+      old
+        .prepare(
+          "UPDATE accounts SET stripe_customer_id = ?, stripe_event_at = ? WHERE id = ?"
+        )
+        .run("cus_stripe", 1, "acc_1")
+    ).not.toThrow();
+  });
+
+  it("holds one account to a Dodo customer", () => {
+    const fresh = new DatabaseSync(":memory:");
+
+    fresh.exec(ACCOUNTS_SCHEMA);
+
+    const insert = fresh.prepare(
+      `INSERT INTO accounts (id, email, customer_id, created_at, updated_at)
+       VALUES (?, ?, 'cus_1', 1, 1)`
+    );
+
+    insert.run("acc_1", "ann@example.com");
+
+    expect(() => insert.run("acc_2", "bob@example.com")).toThrow(
+      "UNIQUE constraint failed: accounts.customer_id"
+    );
   });
 
   it("applies a newer subscription event and ignores an older one", async () => {
