@@ -93,9 +93,9 @@ const readListing = async (
       ask({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
     ]);
 
-    if (
-      !(isJSONRPCResultResponse(initialize) && isInitialize(initialize.result))
-    ) {
+    if (!(
+      isJSONRPCResultResponse(initialize) && isInitialize(initialize.result)
+    )) {
       throw new Error("The hosted server did not answer initialize.");
     }
 

@@ -126,13 +126,13 @@
     "lefthook": "2.3.2",
     "lighthouse": "^13.6.0",
     "oxfmt": "0.82.0",
-    "oxlint": "1.97.0",
+    "oxlint": "1.98.0",
     "pdfmake": "0.3.16",
     "posthog-js": "1.457.14",
     "tsx": "^4.20.0",
     "typescript": "^7.0.2",
     "ultracite": "8.3.2",
-    "vitest": "^5.1.0",
+    "vitest": "^5.1.2",
     "wrangler": "4.172.0"
   }
 }
