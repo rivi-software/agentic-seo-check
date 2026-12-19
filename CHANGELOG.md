@@ -1,5 +1,17 @@
 # @rivi-software/agentic-seo-check
 
+## 1.6.0
+
+### Minor Changes
+
+- 2b6b5f3: `HostedProfile`, the options `createMcpServer({ hosted })` takes, has an optional `paid` (`"subscription"` or `"per_call"`), which the hosted server sets on a call an account pays for (issue #229). No tool reads it yet, and a call without it behaves as before. The hosted server at https://agentic-seo.org/mcp is unchanged for anonymous callers. The local server and the CLI are unchanged.
+- 9d40180: Subscribers of the hosted server's premium tier can measure lab performance with `lighthouse: true` on `seo_audit_page`, and `formFactor` for mobile or desktop (issue #222). The server asks Google's PageSpeed Insights, which runs Lighthouse on its own servers, so the audited site gets no request from this server for it, and only when robots.txt lets `agentic-seo-check` fetch the page. The performance and SEO scores, the lab metrics and the opportunities come back as the local `lighthouse` gives them; PageSpeed Insights has no agentic-browsing category, so that score is empty, and the `performance` block ends with `source: "pagespeed-insights"` and `notMeasured`, the categories the run did not return; a local Lighthouse run has neither. A run can take up to a minute and goes beside `render` when both are asked for, and the server keeps an answer for ten minutes. When Google's Lighthouse cannot load the page, the finding gives Google's reason. Without a subscription the option is an error that says so, and the server's free tier, the local server and the CLI are unchanged. A subscriber may ask for 5 runs a minute, named in the refusal as `lab_calls`.
+  
+  In the library, `AuditOptions` has `lab`, a `LabRunner` that `lighthouse` calls instead of launching Lighthouse, and `FetchOptions` has `labGate`, which decides whether the lab may visit a page (URL rules and robots.txt, with no request to the page). `pageSpeedInsights` builds a `LabRunner` from a Google API key, with an optional cache, and `LabUnavailableError` is what it throws when the quota is used up or Google fails.
+- b4bfa9f: Subscribers of the hosted server's premium tier can render a page's JavaScript with `render: true` on `seo_audit_page` (issue #230), in a browser that fetches nothing itself: every request it makes goes through the server's own fetch, which obeys robots.txt and signs the request, and anything else is denied. Without a subscription the option is an error that says so, and the server's free tier, the local server and the CLI are unchanged. A subscriber may ask for 10 renders a minute; the limits that hold subscribers' calls are named in the refusals as `render_calls`, `daily_renders` and `paid_daily_requests`.
+  
+  In the library, `AuditOptions` has `browser`: `{ launch }`, a function that starts the browser to render with (any client with Playwright's API, typed as `RenderBrowser`), and optionally `maxRequests` and `maxBytesInFlight`. The browser then fetches nothing itself: each request it makes, GET and HEAD only, goes through the audit's `fetch` options, its gate and signature included, and a redirect is followed there. `FetchOptions` has `subresourceGate`, the gate of what a rendered page requests besides its own navigation, and the rendering result has `blockedRequests`, the page's requests that were blocked rather than sent; console errors about them are no longer reported. Without `browser`, `render` launches Playwright as before.
+
 ## 1.5.0
 
 ### Minor Changes

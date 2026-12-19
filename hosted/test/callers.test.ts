@@ -19,7 +19,8 @@ const LIST =
 
 /** The STATE binding with OpenAI's ranges in memory, `ranges` to start with, as HostedState keeps them. */
 const fakeState = (ranges: string[] = []) => {
-  const stored = { ranges };
+  /** `lost` makes the object's reads fail, as a call it drops does. */
+  const stored = { ranges, lost: false };
   /** The objects asked for, as "jurisdiction/name", "/name" without one. */
   const objects: string[] = [];
   const waiting: Promise<unknown>[] = [];
@@ -28,7 +29,10 @@ const fakeState = (ranges: string[] = []) => {
     objects.push(`${jurisdiction}/${name}`);
 
     return {
-      openAiRanges: () => Promise.resolve(stored.ranges),
+      openAiRanges: () =>
+        stored.lost
+          ? Promise.reject(new Error("Network connection lost."))
+          : Promise.resolve(stored.ranges),
       setOpenAiRanges: (list: string[]) => {
         stored.ranges = list;
 
@@ -166,6 +170,35 @@ describe("OpenAI's ranges", () => {
     expect(stored.ranges).toStrictEqual(OPENAI);
     await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
     expect(fetched).toStrictEqual([OPENAI_RANGES_URL]);
+  });
+
+  it("leave the request going on with the last ranges when the object drops a read, and are read again on the next", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const fetched = stubFetch(() => new Response(LIST));
+    const logged = vi.spyOn(console, "error").mockReturnValue();
+    const { env, ctx, stored, settled } = fakeState(OPENAI);
+    const read = openAiRangesReader();
+
+    stored.lost = true;
+    await expect(read(env, ctx)).resolves.toStrictEqual([]);
+    expect(logged).toHaveBeenCalledWith(
+      "Could not read OpenAI's ranges: Network connection lost."
+    );
+
+    stored.lost = false;
+    await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
+
+    vi.setSystemTime(Date.now() + 3_600_000);
+    stored.lost = true;
+    await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
+    await settled();
+
+    // A read that failed is no empty list: nothing is fetched from OpenAI for it.
+    expect(fetched).toStrictEqual([]);
   });
 
   it("are fetched again an hour after a fetch that failed, not on every request", async () => {
