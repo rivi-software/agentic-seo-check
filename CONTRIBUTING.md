@@ -76,13 +76,16 @@ Work on a branch in your fork. One pull request makes one change. Two unrelated 
 ### What happens next
 
 1. **CI** runs `verify`, its tests on Node 22, 24 and 26, on [Depot CI](https://depot.dev/docs/ci/overview), and its `CI / verify` check must pass before the pull request can merge. Depot CI runs nothing for a pull request from a fork. Once a maintainer has read yours, they open it again from a branch of this repository, with your commits unchanged, link the new pull request on yours, and close yours. CI, review and the merge happen on the new one, and the merge credits you as co-author. To change something after that, push to your branch as before and say so on the new pull request.
-2. **Review.** A maintainer reviews the pull request.
-3. **Merge.** A maintainer squash-merges the pull request once the code owner ([`.github/CODEOWNERS`](.github/CODEOWNERS)) approves it and `CI / verify` passes.
-4. **Release.** The next release publishes your changeset to npm (see [Changes and releases](#changes-and-releases)).
+2. **CLA.** On your first pull request, the CLA check asks you to accept the [Contributor License Agreement](CLA.md) (see [License](#license)).
+3. **Review.** A maintainer reviews the pull request.
+4. **Merge.** A maintainer squash-merges the pull request once the code owner ([`.github/CODEOWNERS`](.github/CODEOWNERS)) approves it, `CI / verify` passes and every author has signed the CLA.
+5. **Release.** The next release publishes your changeset to npm (see [Changes and releases](#changes-and-releases)).
 
 ### License
 
-The repository is [MIT](LICENSE) licensed. When you open a pull request, you agree that your contribution is released under that license, and you confirm that you have the right to submit it. That means it is your own work, or you say where it came from and under which license. There is no contributor agreement to sign.
+The repository is [MIT](LICENSE) licensed. Before your first pull request can merge, you accept the [Contributor License Agreement](CLA.md), once for everything you contribute: you keep the copyright in your work, and you give RIVI Software a license to distribute it and to license the project, now and under a different license later. You also confirm that you have the right to submit it: it is your own work, or you say where it came from and under which license. If you contribute for your employer, check that they agree first.
+
+The CLA check comments on your first pull request with the sentence to accept it with; comment that sentence on the pull request, and the `CLA` status turns green. Each author of the pull request's commits signs, so make your commits with an email your GitHub account has.
 
 ### AI tools
 
@@ -106,6 +109,7 @@ The hosted Workers deploy through Cloudflare's Workers Builds, not a workflow he
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
 - `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.
+- `cla.yml`: it must run on a fork's pull request, which Depot CI does not ([CLA](#cla)).
 
 GitHub's `workflows` permission keeps a token without it from changing `.github/workflows/`, but it does not guard `.depot/`. Depot CI runs `.depot/workflows/` as each branch has it. Read a change there as you would a change to `.github/workflows/`. Dependabot bumps an action in both directories in one pull request.
 
@@ -115,6 +119,14 @@ GitHub's `workflows` permission keeps a token without it from changing `.github/
 - **Read it first.** On a branch here, the code runs in CI as this repository's code, `.depot/workflows/` included. CI holds no secret, but it shares Depot Cache with the runs on `main`, so nothing should run that nobody has read. Step 2 of the skill lists the files to read hardest.
 - **Secrets.** No workflow runs a fork's code with secrets.
 - **Small fixes.** When a pull request lacks only a changeset or a Conventional Commits title, push the changeset to the branch or edit the title yourself. Don't send the contributor round again.
+
+### CLA
+
+[`.github/workflows/cla.yml`](.github/workflows/cla.yml) asks each author of a pull request's commits to accept [CLA.md](CLA.md), by commenting one sentence, and sets the commit status `CLA` on the head commit. It runs on `pull_request_target` and never checks out the pull request's code. Bots and anyone with write access here never sign. A signature is an entry in `signatures/cla.json` on the branch `cla-signatures`, with the account's id, the pull request and a link to the comment; the workflow creates the branch with the first signature. Commenting `recheck` runs it again, after a contributor links a commit's email to their account.
+
+`CLA` is no required check in [`main.json`](#rulesets): Dependabot's runs get a read-only token and post no status. Check it before you merge a contributor's pull request. A recreated fork pull request keeps its commits, so it keeps the status the original got.
+
+A new version of CLA.md changes `VERSION` in the workflow; signatures of the earlier version still cover what was contributed under it.
 
 ### RIVI Bot
 
