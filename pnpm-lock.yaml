@@ -242,6 +242,9 @@ importers:
       posthog-js:
         specifier: 1.450.0
         version: 1.450.0(react@19.3.1)
+      standardwebhooks:
+        specifier: ^1.4.2
+        version: 1.4.2
       tsx:
         specifier: ^4.20.0
         version: 4.23.15
@@ -2987,6 +2990,9 @@ packages:
   speedline-core@1.4.3:
     resolution: {integrity: sha512-DI7/OuAUD+GMpR6dmu8lliO2Wg5zfeh+/xsdyJZCzd8o5JgFUjCeLsBDuZjIQJdwXS3J0L/uZYrELKYqx+PXog==}
     engines: {node: '>=8.0'}
+
+  standardwebhooks@1.4.2:
+    resolution: {integrity: sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA==}
 
   statuses@2.0.2:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
@@ -5842,6 +5848,8 @@ snapshots:
       '@types/node': 26.6.6
       image-ssim: 0.2.0
       jpeg-js: 0.4.4
+
+  standardwebhooks@1.4.2: {}
 
   statuses@2.0.2: {}
 

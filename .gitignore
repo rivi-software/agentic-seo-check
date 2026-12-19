@@ -10,6 +10,6 @@ coverage/
 .wrangler/
 # hosted/: the website's static assets, which scripts/assets.ts writes before each build.
 hosted/.generated/
-# hosted/: local secrets (Stripe test keys), which scripts/cf.ts passes to `dev`. .dev.vars is
+# hosted/: local secrets (Dodo Payments test keys), which scripts/cf.ts passes to `dev`. .dev.vars is
 # committed.
 hosted/.dev.secrets

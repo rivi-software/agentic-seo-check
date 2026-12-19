@@ -1,5 +1,4 @@
 /** The entitlement of an account against the migration's own tables in SQLite. */
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -7,12 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { applySubscription, accountForSignIn } from "../src/accounts/store.ts";
 import type { D1Like } from "../src/d1.ts";
 import { entitlement } from "../src/entitlement.ts";
+import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 import { d1Of } from "./helpers/d1.ts";
-
-const MIGRATION = readFileSync(
-  new URL("../migrations-accounts/0001_accounts.sql", import.meta.url),
-  "utf-8"
-);
 
 const NOW = Date.UTC(2026, 10, 24, 12);
 const FUTURE = Math.floor(NOW / 1000) + 86_400;
@@ -53,7 +48,7 @@ const accountWith = async (
 describe(entitlement, () => {
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    db.exec(MIGRATION);
+    db.exec(ACCOUNTS_SCHEMA);
     prepared = 0;
     const real = d1Of(db);
 
@@ -68,22 +63,19 @@ describe(entitlement, () => {
     env = { ACCOUNTS: counting };
   });
 
-  it("is a subscription while active, trialing and in its period", async () => {
-    for (const status of ["active", "trialing"]) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- one account after another
-      const id = await accountWith(status, FUTURE);
-      // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-      const { account, paid } = await entitlement(env, id, NOW);
+  it("is a subscription while active and in its period", async () => {
+    const id = await accountWith("active", FUTURE);
+    const { account, paid } = await entitlement(env, id, NOW);
 
-      expect(paid).toBe("subscription");
-      expect(account?.id).toBe(id);
-    }
+    expect(paid).toBe("subscription");
+    expect(account?.id).toBe(id);
   });
 
-  it("is not paid when past_due, canceled, or active with an ended period", async () => {
+  it("is not paid when on hold, paused, cancelled, or active with an ended period", async () => {
     for (const [status, end] of [
-      ["past_due", FUTURE],
-      ["canceled", FUTURE],
+      ["on_hold", FUTURE],
+      ["paused", FUTURE],
+      ["cancelled", FUTURE],
       ["active", PAST],
     ] as const) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one account after another

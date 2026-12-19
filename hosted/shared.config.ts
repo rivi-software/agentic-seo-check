@@ -117,7 +117,7 @@ export const SHARED_BINDINGS = {
     name: "agentic-seo-check-shared-reports",
     jurisdiction: "eu",
   }),
-  // The premium accounts (issue #229): an address, its Stripe customer and subscription, and
+  // The premium accounts (issue #229): an address, its Dodo Payments customer and subscription, and
   // pending sign-in codes, in the EU jurisdiction. Its tables are in migrations-accounts/, which
   // each deploy applies before it deploys the website (`pnpm run site:migrate-accounts`).
   ACCOUNTS: bindings.d1({

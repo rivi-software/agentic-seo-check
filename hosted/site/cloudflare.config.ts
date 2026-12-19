@@ -37,19 +37,21 @@ export default defineConfig({
       // The address the waitlist's emails come from, on a domain onboarded to Email Service; the
       // send-email binding allows it. Empty turns the waitlist's form off.
       WAITLIST_FROM: bindings.text("premium@rivi.software"),
-      // The Stripe price of the premium subscription (price_...), set in Stripe's Dashboard so the
-      // price changes without a deploy. Empty keeps Subscribe off. This one is the sandbox's EUR 5
-      // a month, tax included (product "Agentic SEO Check Premium", txcd_10103001); a live price
-      // replaces it with the live keys at launch.
-      STRIPE_PRICE: bindings.text("price_1UfMq9D0IJGW6zjS1HysS23O"),
+      // The Dodo Payments product of the premium subscription (pdt_...), a monthly subscription
+      // made in Dodo's dashboard, so the price changes without a deploy. Empty keeps Subscribe
+      // off. A test mode product until launch; the live one replaces it with the live keys.
+      DODO_PAYMENTS_PRODUCT: bindings.text(""),
+      // "live_mode" charges cards; anything else is Dodo's test mode. Switch it with the live keys
+      // and the live product, once the privacy policy and terms are live.
+      DODO_PAYMENTS_ENVIRONMENT: bindings.text("test_mode"),
       // A deploy fails until these are set on the Worker (`pnpm run site:secret <NAME>`), rather
       // than put the website live with its form off, its requests unsigned, no Share button, or
       // account pages that cannot sign in or take payments (issue #229).
       TURNSTILE_SECRET_KEY: bindings.secret(),
       WEB_BOT_AUTH_KEYS: bindings.secret(),
       SHARE_KEY: bindings.secret(),
-      STRIPE_SECRET_KEY: bindings.secret(),
-      STRIPE_WEBHOOK_SECRET: bindings.secret(),
+      DODO_PAYMENTS_API_KEY: bindings.secret(),
+      DODO_PAYMENTS_WEBHOOK_KEY: bindings.secret(),
       ACCOUNT_SESSION_KEY: bindings.secret(),
       ...RATE_LIMITS,
       // Signups to the premium waitlist one IP address may send a minute (src/site/waitlist.ts,

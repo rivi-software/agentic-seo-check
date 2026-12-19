@@ -244,11 +244,11 @@ const accountPages = (): string[] => {
         account: {
           id: "acc_1",
           email: OWNER,
-          stripeCustomerId: "cus_1",
+          customerId: "cus_1",
           subscriptionId: "sub_1",
           subscriptionStatus: "active",
           currentPeriodEnd: 1_800_000_000,
-          stripeEventAt: 1,
+          billingEventAt: 1,
         },
         error: `We could not cancel the subscription of ${OWNER}.`,
       },

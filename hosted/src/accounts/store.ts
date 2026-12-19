@@ -1,6 +1,6 @@
 /**
- * The premium accounts in the EU D1 database `ACCOUNTS` (migrations-accounts/0001_accounts.sql):
- * one row per address, with Stripe's customer and subscription as the last webhook left them.
+ * The premium accounts in the EU D1 database `ACCOUNTS` (migrations-accounts/): one row per
+ * address, with Dodo Payments' customer and subscription as the last webhook left them.
  * An account keeps no audits and no sites.
  */
 import type { D1Like } from "../d1.js";
@@ -8,42 +8,58 @@ import { randomSecret } from "../secrets.js";
 import { normalEmail } from "../site/waitlist.js";
 
 /**
- * The statuses of a subscription Stripe has ended for good: nothing to cancel, and a new one may
- * start beside it (https://docs.stripe.com/api/subscriptions/object#subscription_object-status).
+ * The statuses of a subscription Dodo Payments has ended for good: nothing to cancel, and a new one
+ * may start beside it (https://docs.dodopayments.com/developer-resources/subscription-integration-guide).
  */
-const ENDED_STATUSES = new Set(["canceled", "incomplete_expired"]);
+const ENDED_STATUSES = new Set(["cancelled", "failed", "expired"]);
 
 export const subscriptionEnded = (status: string): boolean =>
   ENDED_STATUSES.has(status);
 
+/**
+ * Paid for now. Dodo keeps a trial, and a subscription canceled at the period's end, `active`
+ * until the period ends.
+ */
+export const subscriptionPaid = (status: string | null): boolean =>
+  status === "active";
+
+/**
+ * Keeps the customer out of a new Checkout, which would start a second subscription beside it.
+ * A `pending` one was never paid (a Checkout left before the card went through), so it does not;
+ * a live one that is not paid (on_hold, past_due, paused) is fixed in the portal.
+ */
+export const blocksCheckout = (status: string | null): boolean =>
+  status !== null && !subscriptionEnded(status) && status !== "pending";
+
 export interface Account {
   id: string;
   email: string;
-  stripeCustomerId: string | null;
+  /** Dodo's customer (`cus_...`). */
+  customerId: string | null;
   subscriptionId: string | null;
   subscriptionStatus: string | null;
-  /** Unix seconds, as Stripe sends it. */
+  /** Unix seconds: the subscription's next billing date. */
   currentPeriodEnd: number | null;
-  /** Unix seconds, of the Stripe event last applied. */
-  stripeEventAt: number | null;
+  /** Unix seconds, of the webhook last applied. */
+  billingEventAt: number | null;
 }
 
 interface Row {
   id: string;
   email: string;
-  stripe_customer_id: string | null;
+  customer_id: string | null;
   subscription_id: string | null;
   subscription_status: string | null;
   current_period_end: number | null;
-  stripe_event_at: number | null;
+  billing_event_at: number | null;
 }
 
 const accountOf = (row: Row): Account => ({
+  billingEventAt: row.billing_event_at,
   currentPeriodEnd: row.current_period_end,
+  customerId: row.customer_id,
   email: row.email,
   id: row.id,
-  stripeCustomerId: row.stripe_customer_id,
-  stripeEventAt: row.stripe_event_at,
   subscriptionId: row.subscription_id,
   subscriptionStatus: row.subscription_status,
 });
@@ -95,7 +111,7 @@ export const accountByCustomer = async (
   customerId: string
 ): Promise<Account | null> => {
   const row = await db
-    .prepare("SELECT * FROM accounts WHERE stripe_customer_id = ?")
+    .prepare("SELECT * FROM accounts WHERE customer_id = ?")
     .bind(customerId)
     .first<Row>();
 
@@ -108,18 +124,16 @@ export const linkCustomer = async (
   customerId: string
 ): Promise<void> => {
   await db
-    .prepare(
-      "UPDATE accounts SET stripe_customer_id = ?, updated_at = ? WHERE id = ?"
-    )
+    .prepare("UPDATE accounts SET customer_id = ?, updated_at = ? WHERE id = ?")
     .bind(customerId, Date.now(), id)
     .run();
 };
 
 /**
- * Writes a subscription from a Stripe event, unless a newer event already did (Stripe does not
- * deliver in order). Returns whether it wrote. Times are Stripe's, in seconds, so two events can
- * share one: an event of the same second still writes, since the caller writes the subscription
- * as Stripe holds it now, not as the event's payload had it.
+ * Writes a subscription from a Dodo webhook, unless a newer one already did (Dodo does not
+ * deliver in order). Returns whether it wrote. Times are in seconds, so two webhooks can share
+ * one: a webhook of the same second still writes, since the caller writes the subscription as
+ * Dodo holds it now, not as the webhook's payload had it.
  */
 export const applySubscription = async (
   db: D1Like,
@@ -135,9 +149,9 @@ export const applySubscription = async (
   const row = await db
     .prepare(
       `UPDATE accounts
-       SET stripe_customer_id = ?, subscription_id = ?, subscription_status = ?,
-           current_period_end = ?, stripe_event_at = ?, updated_at = ?
-       WHERE id = ? AND (stripe_event_at IS NULL OR stripe_event_at <= ?)
+       SET customer_id = ?, subscription_id = ?, subscription_status = ?,
+           current_period_end = ?, billing_event_at = ?, updated_at = ?
+       WHERE id = ? AND (billing_event_at IS NULL OR billing_event_at <= ?)
        RETURNING id`
     )
     .bind(

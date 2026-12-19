@@ -45,7 +45,7 @@ for (const name of ["cf", "wrangler"]) {
 const SECRETS_FILE = new URL("../.dev.secrets", import.meta.url);
 
 /**
- * `KEY=value` lines of the git-ignored hosted/.dev.secrets (Stripe's test keys), for `dev` only.
+ * `KEY=value` lines of the git-ignored hosted/.dev.secrets (Dodo Payments' test keys), for `dev` only.
  * They go to Wrangler's dev server as `--var`: it reads process.env only when no .dev.vars exists,
  * and the Workers' is committed.
  */

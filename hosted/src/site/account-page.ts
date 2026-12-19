@@ -4,7 +4,11 @@
  * part, which a session recording masks (PRIVATE in analytics-script.ts).
  */
 import { PRODUCT_NAME } from "../../../src/brand.js";
-import { subscriptionEnded } from "../accounts/store.js";
+import {
+  blocksCheckout,
+  subscriptionEnded,
+  subscriptionPaid,
+} from "../accounts/store.js";
 import type { Account } from "../accounts/store.js";
 import { PRIVACY_URL } from "../ui/frame.js";
 import { icon } from "../ui/icons.js";
@@ -13,21 +17,12 @@ import { layout } from "./layout.js";
 
 export const ACCOUNT_PATH = "/account";
 
-/** Where Stripe's Link lets a customer of Managed Payments manage what they bought. */
-const LINK_URL = "https://link.com";
-
-/** The statuses of a subscription that is paid for now. */
-const SUBSCRIBED = new Set(["active", "trialing"]);
-
 /**
- * Whether Subscribe may start a subscription: only without a live one, since Checkout would start
- * a second beside it. A live one that is not paid (past_due, unpaid) is fixed in the portal. This
- * reads what the webhook last wrote; checkoutUrl asks Stripe as well, since a subscription can
- * exist before its webhook lands.
+ * Whether Subscribe may start a subscription (`blocksCheckout`). This reads what the webhook last
+ * wrote; checkoutUrl asks Dodo as well, since a subscription can exist before its webhook lands.
  */
 export const mayCheckout = (account: Account): boolean =>
-  account.subscriptionStatus === null ||
-  subscriptionEnded(account.subscriptionStatus);
+  !blocksCheckout(account.subscriptionStatus);
 
 export type AccountView =
   | { view: "sign-in"; error?: string; email?: string }
@@ -39,9 +34,9 @@ export interface AccountPageState {
   page: AccountView;
   /** Sign-in works: the session key, the mail and Turnstile are set up. */
   open: boolean;
-  /** Stripe is set up (billingOpen): the page offers Subscribe. */
+  /** Dodo Payments is set up (billingOpen): the page offers Subscribe. */
   billing: boolean;
-  /** Stripe's key is a test key: nobody pays real money. */
+  /** Dodo is in test mode: nobody pays real money. */
   testMode: boolean;
   siteKey: string;
 }
@@ -129,7 +124,7 @@ ${alert(error)}
 </form>
 <p><a href="${ACCOUNT_PATH}">Use another address, or ask for a new code</a></p>`;
 
-/** A day from Stripe's Unix seconds, as people write it. */
+/** A day from Unix seconds, as people write it. */
 const day = (seconds: number): string =>
   new Date(seconds * 1000).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -138,7 +133,7 @@ const day = (seconds: number): string =>
     timeZone: "UTC",
   });
 
-/** The subscription in a line: what Stripe last said of it. */
+/** The subscription in a line: what Dodo last said of it. */
 const statusLine = (account: Account): string => {
   const status = account.subscriptionStatus;
 
@@ -147,24 +142,26 @@ const statusLine = (account: Account): string => {
       ? ""
       : ` until ${day(account.currentPeriodEnd)}`;
 
-  switch (status) {
-    case null:
-    case "canceled":
-    case "incomplete_expired": {
-      return "No subscription. You have the free tools and limits.";
-    }
+  if (status === null || subscriptionEnded(status)) {
+    return "No subscription. You have the free tools and limits.";
+  }
 
+  switch (status) {
     case "active": {
       return `Premium, paid${until}.`;
     }
 
-    case "trialing": {
-      return `Premium, on trial${until}.`;
+    case "pending": {
+      return "Premium, waiting for the payment to go through.";
     }
 
     case "past_due":
-    case "unpaid": {
+    case "on_hold": {
       return "Premium, with a payment that did not go through. Update your card to keep it.";
+    }
+
+    case "paused": {
+      return "Premium, paused. Resume it to use it again.";
     }
 
     default: {
@@ -174,8 +171,8 @@ const statusLine = (account: Account): string => {
 };
 
 const billingPanel = (state: AccountPageState, account: Account): string => {
-  const subscribed = SUBSCRIBED.has(account.subscriptionStatus ?? "");
-  const customer = account.stripeCustomerId !== null;
+  const subscribed = subscriptionPaid(account.subscriptionStatus);
+  const customer = account.customerId !== null;
   const buttons: string[] = [];
 
   if (state.billing && mayCheckout(account)) {
@@ -194,7 +191,7 @@ ${state.billing ? "" : info("Payments are unavailable at the moment. Try again l
 ${state.billing && state.testMode ? info("Payments are in test mode. No card is charged.") : ""}
 <p class="acc-status">${statusLine(account)}</p>
 ${buttons.length > 0 ? `<div class="acc-actions">${buttons.join("")}</div>` : ""}
-<p>Stripe sells the subscription on our behalf. You can also manage it at <a href="${LINK_URL}">link.com</a>.</p>
+<p>Dodo Payments sells the subscription on our behalf, as the merchant of record, and handles the tax.</p>
 </div>`;
 };
 

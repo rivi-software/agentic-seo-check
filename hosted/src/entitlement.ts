@@ -3,7 +3,7 @@
  * for a minute, so a busy agent does not ask the database on every call.
  */
 import type { HostedPaid } from "../../src/mcp-hosted.js";
-import { accountById } from "./accounts/store.js";
+import { accountById, subscriptionPaid } from "./accounts/store.js";
 import type { Account } from "./accounts/store.js";
 import type { D1Like } from "./d1.js";
 
@@ -23,11 +23,10 @@ export const ENTITLEMENT_ENTRIES = 1024;
 
 const cache = new Map<string, { at: number; answer: Entitlement }>();
 
-/** `now` is in milliseconds, `currentPeriodEnd` in Unix seconds, as Stripe sends it. */
+/** `now` is in milliseconds, `currentPeriodEnd` in Unix seconds. */
 const paidOf = (account: Account | null, now: number): Paid | null =>
   account !== null &&
-  (account.subscriptionStatus === "active" ||
-    account.subscriptionStatus === "trialing") &&
+  subscriptionPaid(account.subscriptionStatus) &&
   account.currentPeriodEnd !== null &&
   account.currentPeriodEnd * 1000 > now
     ? "subscription"

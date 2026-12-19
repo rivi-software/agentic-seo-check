@@ -3,7 +3,6 @@
  * with the library's helpers stubbed, the migration's tables in SQLite, and a `fetch` stub that
  * answers Turnstile.
  */
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import { AuthorizationError } from "@cloudflare/workers-oauth-provider";
@@ -20,12 +19,8 @@ import type {
   AuthorizeHelpers,
 } from "../src/premium/authorize.ts";
 import { sha256Hex } from "../src/secrets.ts";
+import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 import { d1Of } from "./helpers/d1.ts";
-
-const MIGRATION = readFileSync(
-  new URL("../migrations-accounts/0001_accounts.sql", import.meta.url),
-  "utf-8"
-);
 
 const PREMIUM = "https://premium.agentic-seo.org";
 const QUERY = "?response_type=code&client_id=client-1&state=s";
@@ -148,7 +143,7 @@ const keepCode = async () => {
 describe("the premium server's /authorize", () => {
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    db.exec(MIGRATION);
+    db.exec(ACCOUNTS_SCHEMA);
     kv = new Map();
     mails = [];
     helpers = newHelpers();
