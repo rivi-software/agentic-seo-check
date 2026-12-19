@@ -64,3 +64,17 @@ Agentic SEO Check is an SEO and AEO audit for coding agents, published as `@rivi
 Run `pnpm run verify`. When what the tool does changes, update the README, `skills/seo-audit/SKILL.md` if an agent would use it differently, and add a changeset. A pull request's body follows `.github/pull_request_template.md`, and the comment at its end holds the rules for agents opening one.
 
 The repository's workflows are skills in `.claude/skills/`: `open-issue`, `open-pr`, `add-changeset`, `add-rule`, `answer-review` and `recreate-fork-pr`. An agent without skills reads their `SKILL.md` before it files an issue, opens a pull request, writes a changeset, adds or changes a rule, answers a review, or recreates a fork's pull request.
+
+## Agent skills
+
+### Issue tracker
+
+The engineering skills track work in Linear, team Agentic SEO Check (`AGE`) in the RIVI Software workspace; GitHub Issues stay the public tracker. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels, `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`, under the same names in Linear. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: a `GLOSSARY.md` and `docs/adr/` at the root, made when first needed. See `docs/agents/domain.md`.
