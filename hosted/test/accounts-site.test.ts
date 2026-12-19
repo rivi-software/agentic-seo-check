@@ -1,12 +1,11 @@
 /**
- * The website's account pages and the Stripe webhook (issue #229) in Node, as the waitlist's test
- * drives its routes: the migration's own tables in SQLite, Email Service and the rate limit in
- * memory, and a `fetch` stub that answers Turnstile and Stripe and records each request.
+ * The website's account pages and Dodo Payments' webhook (issue #229) in Node, as the waitlist's
+ * test drives its routes: the migrations' own tables in SQLite, Email Service and the rate limit in
+ * memory, and a `fetch` stub that answers Turnstile and Dodo and records each request.
  */
-import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
+import { Webhook } from "standardwebhooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionCookie } from "../src/accounts/session.ts";
@@ -18,36 +17,43 @@ import {
 } from "../src/accounts/store.ts";
 import { accountRoute } from "../src/site/account-routes.ts";
 import type { AccountSiteEnv } from "../src/site/account-routes.ts";
+import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 import { d1Of } from "./helpers/d1.ts";
-
-const MIGRATION = readFileSync(
-  new URL("../migrations-accounts/0001_accounts.sql", import.meta.url),
-  "utf-8"
-);
 
 const ORIGIN = "https://agentic-seo.org";
 const KEY = "test-session-key";
-const WEBHOOK_SECRET = "whsec_test";
+const WEBHOOK_SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
 const POSTHOG = "https://posthog.test";
-const PORTAL = "https://billing.stripe.com/p/session/test_1";
-const CHECKOUT = "https://checkout.stripe.com/c/pay/cs_test_1";
+const PORTAL = "https://customer.dodopayments.com/session/test_1";
+const CHECKOUT = "https://test.checkout.dodopayments.com/session/cks_test_1";
 
-interface StripeCall {
+interface DodoCall {
   method: string;
   path: string;
-  form: URLSearchParams;
+  body: string;
 }
 
 let db: DatabaseSync;
 let mails: string[];
-let stripeCalls: StripeCall[];
+let dodoCalls: DodoCall[];
 let otherCalls: string[];
-let stripeStatus: number;
+let dodoStatus: number;
 let turnstilePasses: boolean;
 let subscriptionStatus: string;
 
-/** The customer's subscriptions, as `GET /v1/subscriptions?customer=` lists them. */
+/** The customer's subscriptions, as `GET /subscriptions?customer_id=` lists them. */
 let listed: { id: string; status: string }[];
+
+/** A subscription as Dodo holds it. */
+const held = (id: string, status: string) => ({
+  subscription_id: id,
+  status,
+  customer: { customer_id: "cus_1" },
+  metadata: {},
+  previous_billing_date: "2026-12-01T00:00:00Z",
+  next_billing_date: "2027-01-15T00:00:00Z",
+  product_id: "pdt_premium",
+});
 
 const env = (overrides: Partial<AccountSiteEnv> = {}): AccountSiteEnv => ({
   ACCOUNTS: d1Of(db),
@@ -62,9 +68,10 @@ const env = (overrides: Partial<AccountSiteEnv> = {}): AccountSiteEnv => ({
   },
   ACCOUNTS_FROM: "premium@rivi.software",
   SIGN_IN_CODES: { limit: () => Promise.resolve({ success: true }) },
-  STRIPE_SECRET_KEY: "sk_test_123",
-  STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-  STRIPE_PRICE: "price_123",
+  DODO_PAYMENTS_API_KEY: "key_123",
+  DODO_PAYMENTS_WEBHOOK_KEY: WEBHOOK_SECRET,
+  DODO_PAYMENTS_PRODUCT: "pdt_premium",
+  DODO_PAYMENTS_ENVIRONMENT: "test_mode",
   TURNSTILE_SITE_KEY: "site-key",
   TURNSTILE_SECRET_KEY: "secret-key",
   POSTHOG_HOST: POSTHOG,
@@ -75,43 +82,44 @@ const env = (overrides: Partial<AccountSiteEnv> = {}): AccountSiteEnv => ({
 const waiting: Promise<unknown>[] = [];
 const CTX = { waitUntil: (promise: Promise<unknown>) => waiting.push(promise) };
 
-/** Stripe's answer to each path the routes call. */
-const stripeAnswer = (method: string, path: string): Response => {
-  if (stripeStatus !== 200) {
-    return Response.json({ error: { message: "down" } }, { status: 500 });
+/** Dodo's answer to each path the routes call. */
+const dodoAnswer = (method: string, path: string): Response => {
+  if (dodoStatus !== 200) {
+    return Response.json({ message: "down" }, { status: 500 });
   }
 
-  if (path === "/v1/checkout/sessions") {
-    return Response.json({ url: CHECKOUT });
+  if (path === "/checkouts") {
+    return Response.json({ checkout_url: CHECKOUT, session_id: "cks_1" });
   }
 
-  if (path === "/v1/billing_portal/sessions") {
-    return Response.json({ url: PORTAL });
+  if (path.endsWith("/customer-portal/session")) {
+    return Response.json({ link: PORTAL });
   }
 
-  if (method === "POST" && path === "/v1/customers") {
-    return Response.json({ id: "cus_new" });
+  if (method === "POST" && path === "/customers") {
+    return Response.json({ customer_id: "cus_new" });
   }
 
-  if (method === "GET" && path === "/v1/subscriptions") {
+  if (method === "GET" && path === "/subscriptions") {
     return Response.json({
-      data: listed.map((each) => ({ ...each, metadata: {} })),
-      has_more: false,
+      items: listed.map((each) => held(each.id, each.status)),
     });
   }
 
-  if (path.startsWith("/v1/subscriptions/")) {
-    return Response.json({
-      id: "sub_1",
-      customer: "cus_1",
-      status: method === "DELETE" ? "canceled" : subscriptionStatus,
-      metadata: {},
-      latest_invoice: null,
-      items: { data: [{ current_period_end: 1_800_000_000 }] },
-    });
+  if (method === "GET" && path === "/payments") {
+    return Response.json({ items: [] });
   }
 
-  return Response.json({ error: { message: "unknown" } }, { status: 404 });
+  // PATCH answers with the subscription as it now is.
+  if (method === "PATCH" && path.startsWith("/subscriptions/")) {
+    return Response.json(held("sub_1", "cancelled"));
+  }
+
+  if (path.startsWith("/subscriptions/")) {
+    return Response.json(held("sub_1", subscriptionStatus));
+  }
+
+  return Response.json({ message: "unknown" }, { status: 404 });
 };
 
 const fakeFetch = async (
@@ -125,14 +133,14 @@ const fakeFetch = async (
     return Response.json({ success: turnstilePasses, action: "sign_in" });
   }
 
-  if (url.hostname === "api.stripe.com") {
-    stripeCalls.push({
+  if (url.hostname === "test.dodopayments.com") {
+    dodoCalls.push({
       method: request.method,
       path: url.pathname,
-      form: new URLSearchParams(await request.text()),
+      body: await request.text(),
     });
 
-    return stripeAnswer(request.method, url.pathname);
+    return dodoAnswer(request.method, url.pathname);
   }
 
   otherCalls.push(request.url);
@@ -239,31 +247,42 @@ const subscribe = async (accountId: string, status: string) => {
   });
 };
 
-const webhook = (body: string, header: string | null): RequestInit => ({
-  method: "POST",
-  headers: header === null ? {} : { "stripe-signature": header },
-  body,
-});
+/** A webhook as Dodo sends it, signed with `secret`, or with no signature's headers. */
+const webhook = (body: string, secret: string | null): RequestInit => {
+  if (secret === null) {
+    return { method: "POST", body };
+  }
 
-const signature = (body: string, t: number, secret = WEBHOOK_SECRET): string =>
-  `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${body}`).digest("hex")}`;
+  const now = new Date();
 
-/** An event whose payload is older than the subscription Stripe holds, which the webhook reads. */
+  return {
+    method: "POST",
+    headers: {
+      "webhook-id": "msg_1",
+      "webhook-timestamp": String(Math.floor(now.getTime() / 1000)),
+      "webhook-signature": new Webhook(secret).sign("msg_1", now, body),
+    },
+    body,
+  };
+};
+
+/** A webhook whose payload is older than the subscription Dodo holds, which the webhook reads. */
 const subscriptionEvent = (): string =>
   JSON.stringify({
-    type: "customer.subscription.updated",
-    created: Math.floor(Date.now() / 1000),
-    data: { object: { id: "sub_1", customer: "cus_1", status: "past_due" } },
+    business_id: "bus_1",
+    type: "subscription.updated",
+    timestamp: new Date().toISOString(),
+    data: { ...held("sub_1", "on_hold"), payload_type: "Subscription" },
   });
 
 describe("the account pages", () => {
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    db.exec(MIGRATION);
+    db.exec(ACCOUNTS_SCHEMA);
     mails = [];
-    stripeCalls = [];
+    dodoCalls = [];
     otherCalls = [];
-    stripeStatus = 200;
+    dodoStatus = 200;
     listed = [];
     turnstilePasses = true;
     subscriptionStatus = "active";
@@ -391,14 +410,14 @@ describe("the account pages", () => {
 
     expect(answer.status).toBe(303);
     expect(answer.headers.get("location")).toBe(PORTAL);
-    expect(stripeCalls.map((call) => call.path)).toStrictEqual([
-      "/v1/billing_portal/sessions",
+    expect(dodoCalls.map((call) => call.path)).toStrictEqual([
+      "/customers/cus_1/customer-portal/session",
     ]);
   });
 
-  it("sends a past_due account to the portal to fix its card, never to a second checkout", async () => {
+  it("sends an on_hold account to the portal to fix its card, never to a second checkout", async () => {
     const account = await accountRow();
-    await subscribe(account.id, "past_due");
+    await subscribe(account.id, "on_hold");
 
     const cookie = await cookieFor(account.id);
     const answer = await route("/account/checkout", post({}, { cookie }));
@@ -409,20 +428,18 @@ describe("the account pages", () => {
     expect(page).toContain('action="/account/portal"');
   });
 
-  it("sends a free account to Stripe Checkout for its own id", async () => {
+  it("sends a free account to Dodo's Checkout for its own id", async () => {
     const init = await signedIn();
     const answer = await route("/account/checkout", init);
 
     expect(answer.status).toBe(303);
     expect(answer.headers.get("location")).toBe(CHECKOUT);
-    expect(
-      stripeCalls
-        .find((call) => call.path === "/v1/checkout/sessions")
-        ?.form.get("client_reference_id")
-    ).toMatch(/^acc_/u);
+    expect(dodoCalls.find((call) => call.path === "/checkouts")?.body).toMatch(
+      /"account_id":"acc_/u
+    );
   });
 
-  it("keeps the Stripe customer a free account's first Subscribe makes", async () => {
+  it("keeps the Dodo customer a free account's first Subscribe makes", async () => {
     const account = await accountRow();
 
     await route(
@@ -431,11 +448,11 @@ describe("the account pages", () => {
     );
 
     await expect(accountById(d1Of(db), account.id)).resolves.toMatchObject({
-      stripeCustomerId: "cus_new",
+      customerId: "cus_new",
     });
   });
 
-  it("sends an account whose subscription Stripe has but the webhook has not brought to the portal", async () => {
+  it("sends an account whose subscription Dodo has but the webhook has not brought to the portal", async () => {
     const account = await accountRow();
     await linkCustomer(d1Of(db), account.id, "cus_1");
     listed = [{ id: "sub_1", status: "active" }];
@@ -446,23 +463,21 @@ describe("the account pages", () => {
     );
 
     expect(answer.headers.get("location")).toBe(PORTAL);
-    expect(stripeCalls.map((call) => call.path)).not.toContain(
-      "/v1/checkout/sessions"
-    );
+    expect(dodoCalls.map((call) => call.path)).not.toContain("/checkouts");
   });
 
-  it("sends a visitor who is signed out back to the sign-in form, without asking Stripe", async () => {
+  it("sends a visitor who is signed out back to the sign-in form, without asking Dodo", async () => {
     const answer = await route("/account/checkout", post());
 
     expect(answer.status).toBe(303);
     expect(answer.headers.get("location")).toBe("/account");
-    expect(stripeCalls).toStrictEqual([]);
+    expect(dodoCalls).toStrictEqual([]);
   });
 
-  it("keeps the account and says so when Stripe cannot cancel its subscription", async () => {
+  it("keeps the account and says so when Dodo cannot cancel its subscription", async () => {
     const account = await accountRow();
     await subscribe(account.id, "active");
-    stripeStatus = 500;
+    dodoStatus = 500;
 
     const answer = await route(
       "/account/delete",
@@ -488,9 +503,11 @@ describe("the account pages", () => {
     );
 
     expect(answer.status).toBe(200);
-    expect(stripeCalls.map((call) => `${call.method} ${call.path}`)).toContain(
-      "DELETE /v1/subscriptions/sub_1"
-    );
+    expect(dodoCalls).toContainEqual({
+      body: '{"status":"cancelled"}',
+      method: "PATCH",
+      path: "/subscriptions/sub_1",
+    });
     await expect(accountById(d1Of(db), account.id)).resolves.toBeNull();
   });
 
@@ -505,7 +522,7 @@ describe("the account pages", () => {
     expect(answer.status).toBe(200);
     await expect(answer.text()).resolves.toContain("Your account is deleted");
     expect(answer.headers.get("set-cookie")).toContain("Max-Age=0");
-    expect(stripeCalls).toStrictEqual([]);
+    expect(dodoCalls).toStrictEqual([]);
     await expect(accountById(d1Of(db), account.id)).resolves.toBeNull();
   });
 
@@ -532,13 +549,13 @@ describe("the account pages", () => {
     expect(answer.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 
-  it("says payments are unavailable, with no Subscribe button, without Stripe's key", async () => {
+  it("says payments are unavailable, with no Subscribe button, without Dodo's key", async () => {
     const init = await signedIn();
 
     const answer = await route(
       "/account",
       { headers: init.headers ?? {} },
-      { STRIPE_SECRET_KEY: undefined }
+      { DODO_PAYMENTS_API_KEY: undefined }
     );
 
     const html = await answer.text();
@@ -547,7 +564,7 @@ describe("the account pages", () => {
     expect(html).not.toContain('action="/account/checkout"');
   });
 
-  it("says when payments are in test mode, and links link.com and the privacy policy", async () => {
+  it("says when payments are in test mode, and links the privacy policy", async () => {
     const init = await signedIn();
 
     const test = await pageText("/account", { headers: init.headers ?? {} });
@@ -555,23 +572,20 @@ describe("the account pages", () => {
     const live = await pageText(
       "/account",
       { headers: init.headers ?? {} },
-      { STRIPE_SECRET_KEY: "sk_live_123" }
+      { DODO_PAYMENTS_ENVIRONMENT: "live_mode" }
     );
 
     expect(test).toContain("Payments are in test mode. No card is charged.");
     expect(test).toContain('action="/account/checkout"');
-    expect(test).toContain('href="https://link.com"');
     expect(test).toContain("privacy-policy");
     expect(live).not.toContain("test mode");
   });
 
-  it("lets its forms send to Stripe and sends this site's origin with them", async () => {
+  it("lets its forms send to Dodo and sends this site's origin with them", async () => {
     const answer = await route("/account");
     const csp = answer.headers.get("content-security-policy") ?? "";
 
-    expect(csp).toContain(
-      "form-action 'self' https://checkout.stripe.com https://billing.stripe.com"
-    );
+    expect(csp).toContain("form-action 'self' https://*.dodopayments.com");
     // A page with no referrer makes the browser send `Origin: null`, which fromThisSite refuses.
     expect(answer.headers.get("referrer-policy")).not.toBe("no-referrer");
   });
@@ -604,14 +618,14 @@ describe("the account pages", () => {
   });
 });
 
-describe("the Stripe webhook", () => {
+describe("the Dodo Payments webhook", () => {
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    db.exec(MIGRATION);
+    db.exec(ACCOUNTS_SCHEMA);
     mails = [];
-    stripeCalls = [];
+    dodoCalls = [];
     otherCalls = [];
-    stripeStatus = 200;
+    dodoStatus = 200;
     listed = [];
     subscriptionStatus = "active";
     waiting.length = 0;
@@ -623,19 +637,18 @@ describe("the Stripe webhook", () => {
     db.close();
   });
 
-  it("answers 400 to a bad signature, and reports nothing", async () => {
+  it("answers 401 to a bad signature, and reports nothing", async () => {
     const body = subscriptionEvent();
-    const now = Math.floor(Date.now() / 1000);
 
     const bad = await route(
-      "/api/stripe",
-      webhook(body, signature(body, now, "whsec_other"))
+      "/api/dodo-payments",
+      webhook(body, "whsec_dGhpcyBpcyBhbm90aGVyIHNlY3JldCBrZXk=")
     );
 
-    const missing = await route("/api/stripe", webhook(body, null));
+    const missing = await route("/api/dodo-payments", webhook(body, null));
 
-    expect([bad.status, missing.status]).toStrictEqual([400, 400]);
-    expect(stripeCalls).toStrictEqual([]);
+    expect([bad.status, missing.status]).toStrictEqual([401, 401]);
+    expect(dodoCalls).toStrictEqual([]);
     expect(otherCalls).toStrictEqual([]);
   });
 
@@ -646,26 +659,26 @@ describe("the Stripe webhook", () => {
     const body = subscriptionEvent();
 
     const answer = await route(
-      "/api/stripe",
-      webhook(body, signature(body, Math.floor(Date.now() / 1000)))
+      "/api/dodo-payments",
+      webhook(body, WEBHOOK_SECRET)
     );
 
     expect(answer.status).toBe(200);
     await expect(accountById(d1Of(db), account.id)).resolves.toMatchObject({
       subscriptionId: "sub_1",
       subscriptionStatus: "active",
-      currentPeriodEnd: 1_800_000_000,
+      currentPeriodEnd: Date.parse("2027-01-15T00:00:00Z") / 1000,
     });
   });
 
-  it("answers 503 when Stripe cannot be read, so Stripe sends the event again", async () => {
-    stripeStatus = 500;
+  it("answers 503 when Dodo cannot be read, so Dodo sends the webhook again", async () => {
+    dodoStatus = 500;
 
     const body = subscriptionEvent();
 
     const answer = await route(
-      "/api/stripe",
-      webhook(body, signature(body, Math.floor(Date.now() / 1000)))
+      "/api/dodo-payments",
+      webhook(body, WEBHOOK_SECRET)
     );
 
     expect(answer.status).toBe(503);
@@ -673,7 +686,7 @@ describe("the Stripe webhook", () => {
   });
 
   it("takes POST only", async () => {
-    const answer = await route("/api/stripe");
+    const answer = await route("/api/dodo-payments");
 
     expect(answer.status).toBe(405);
   });

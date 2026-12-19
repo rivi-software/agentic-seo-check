@@ -33,7 +33,7 @@ const KNOWN_PATHS = new Set([
   "/account/portal",
   "/account/delete",
   "/account/sign-out",
-  "/api/stripe",
+  "/api/dodo-payments",
   "/rules",
   "/robots.txt",
   "/sitemap.xml",

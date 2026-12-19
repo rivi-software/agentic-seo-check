@@ -2,7 +2,6 @@
  * Sign-in codes (issue #229) in Node: the real migration in SQLite, Email Service and the rate
  * limiter in memory.
  */
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
 import { beforeEach, describe, expect, it } from "vitest";
@@ -16,6 +15,7 @@ import {
   sendCode,
 } from "../src/accounts/codes.ts";
 import type { CodeEnv } from "../src/accounts/codes.ts";
+import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 import { d1Of } from "./helpers/d1.ts";
 
 const NOW = Date.UTC(2026, 10, 24, 12);
@@ -68,12 +68,7 @@ const failWith = async (at: number, times: number): Promise<string> => {
 describe("sign-in codes", () => {
   beforeEach(() => {
     db = new DatabaseSync(":memory:");
-    db.exec(
-      readFileSync(
-        new URL("../migrations-accounts/0001_accounts.sql", import.meta.url),
-        "utf-8"
-      )
-    );
+    db.exec(ACCOUNTS_SCHEMA);
     texts = [];
     subjects = [];
     limited = false;

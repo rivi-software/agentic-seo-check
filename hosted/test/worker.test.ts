@@ -4,7 +4,7 @@
  * local server over stdio. The Workers' own requests go to `site`, never to the internet.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
@@ -35,6 +35,7 @@ import { SERVER_PATHS } from "../src/limits.ts";
 import { PDFMAKE_PATH } from "../src/site/files.ts";
 import { PDF_FONT_DIR, PDF_FONTS } from "../src/site/pdf.ts";
 import { FONT_PATHS } from "../src/ui/style.ts";
+import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 
 /** The one hostname of both Workers (issue #168): the MCP server's Worker has its own paths there. */
 const ORIGIN = "https://agentic-seo.org";
@@ -1916,11 +1917,6 @@ describe("the hosted Worker in workerd", () => {
       refresh_token: z.string(),
     });
 
-    const MIGRATION = readFileSync(
-      new URL("../migrations-accounts/0001_accounts.sql", import.meta.url),
-      "utf-8"
-    );
-
     const SentEmails = z.object({
       result: z.array(
         z.object({ messageId: z.string(), to: z.array(z.string()) })
@@ -2190,7 +2186,7 @@ describe("the hosted Worker in workerd", () => {
       });
 
     beforeAll(async () => {
-      await accountsSql(MIGRATION);
+      await accountsSql(ACCOUNTS_SCHEMA);
     });
 
     it("leave OAuth's discovery documents off agentic-seo.org, on both Workers", async () => {

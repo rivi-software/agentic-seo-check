@@ -1,11 +1,22 @@
 /**
  * The routes of the premium accounts on the website (issue #229): /account and its forms, which
- * sign in with an emailed code, start a subscription at Stripe, open Stripe's portal, sign out and
- * delete the account, and the Stripe webhook at /api/stripe. Apart from routes.ts, so that they
+ * sign in with an emailed code, start a subscription at Dodo Payments, open Dodo's customer portal,
+ * sign out and delete the account, and Dodo's webhook at /api/dodo-payments. Apart from routes.ts, so that they
  * load in Node for their tests.
  */
 import { checkCode, sendCode } from "../accounts/codes.js";
 import type { CodeEnv } from "../accounts/codes.js";
+import {
+  applyDodoEvent,
+  BillingUnavailableError,
+  billingOpen,
+  cancelAndRefund,
+  checkoutUrl,
+  liveMode,
+  portalUrl,
+  verifyDodoSignature,
+} from "../accounts/dodo.js";
+import type { DodoEnv } from "../accounts/dodo.js";
 import {
   clearSessionCookie,
   readSession,
@@ -13,16 +24,6 @@ import {
 } from "../accounts/session.js";
 import { accountById, deleteAccount } from "../accounts/store.js";
 import type { Account } from "../accounts/store.js";
-import {
-  applyStripeEvent,
-  BillingUnavailableError,
-  billingOpen,
-  cancelAndRefund,
-  checkoutUrl,
-  portalUrl,
-  verifyStripeSignature,
-} from "../accounts/stripe.js";
-import type { StripeEnv } from "../accounts/stripe.js";
 import type { AnalyticsEnv } from "../analytics.js";
 import { ACCOUNT_PATH, accountPage, mayCheckout } from "./account-page.js";
 import type { AccountView } from "./account-page.js";
@@ -32,25 +33,27 @@ import { HTML, methodNotAllowed, SECURITY } from "./respond.js";
 import { normalEmail } from "./waitlist.js";
 
 export type AccountSiteEnv = CodeEnv &
-  StripeEnv &
+  DodoEnv &
   TurnstileEnv &
   AnalyticsEnv & {
     /** Signs the session cookie, a Worker secret. Without it nobody can sign in. */
     ACCOUNT_SESSION_KEY?: string;
   };
 
-export const STRIPE_WEBHOOK_PATH = "/api/stripe";
+export const DODO_WEBHOOK_PATH = "/api/dodo-payments";
 
-/** Stripe's events are a few kilobytes; a body past this is not one of them. */
+/** Dodo's webhooks are a few kilobytes; a body past this is not one of them. */
 const MAX_WEBHOOK_BYTES = 524_288;
 
 /**
- * The site's CSP, with Stripe's Checkout and portal as places a form may lead: Subscribe and
- * Manage answer 303 to Stripe, and a browser holds that redirect to the page's form-action.
+ * The site's CSP, with Dodo's Checkout and customer portal as places a form may lead: Subscribe
+ * and Manage answer 303 to Dodo, and a browser holds that redirect to the page's form-action.
+ * Dodo serves them from subdomains that differ per mode (checkout., test.checkout., customer.),
+ * which one wildcard covers.
  */
 const CSP = SECURITY["content-security-policy"].replace(
   "form-action 'self'",
-  "form-action 'self' https://checkout.stripe.com https://billing.stripe.com"
+  "form-action 'self' https://*.dodopayments.com"
 );
 
 /**
@@ -101,7 +104,7 @@ const view = (
     page,
     open: signInOpen(env),
     billing: billingOpen(env),
-    testMode: env.STRIPE_SECRET_KEY?.startsWith("sk_test_") ?? false,
+    testMode: !liveMode(env),
     siteKey: env.TURNSTILE_SITE_KEY,
   });
 
@@ -306,7 +309,7 @@ const verify = async (
   );
 };
 
-/** Answers a Stripe call that failed with the account's page and Stripe's notice. */
+/** Answers a Dodo call that failed with the account's page and the payments notice. */
 const billingFailed = (
   request: Request,
   env: AccountSiteEnv,
@@ -327,13 +330,13 @@ const billingFailed = (
   );
 };
 
-/** Stripe's portal for an account with a customer; the account page for one without. */
+/** Dodo's customer portal for an account with a customer; the account page for one without. */
 const toPortal = async (
   request: Request,
   env: AccountSiteEnv,
   account: Account
 ): Promise<Response> => {
-  if (account.stripeCustomerId === null) {
+  if (account.customerId === null) {
     return redirect(ACCOUNT_PATH);
   }
 
@@ -364,10 +367,10 @@ const checkout = async (
 };
 
 /**
- * Ends the customer's subscriptions at Stripe first, refunding the unused paid time, then deletes
- * the row. A subscription Stripe already ended still goes through cancelAndRefund, which finishes
- * a refund an earlier try left halfway. When Stripe fails, the account stays, so a refund is never lost
- * with it.
+ * Ends the customer's subscriptions at Dodo first, refunding the unused paid time, then deletes
+ * the row. A subscription Dodo already ended still goes through cancelAndRefund, which finishes
+ * a refund an earlier try left undone. When Dodo fails, the account stays, so a refund is never
+ * lost with it.
  */
 const remove = async (
   request: Request,
@@ -390,7 +393,7 @@ const remove = async (
   }
 
   // Asked even when the row names no subscription: the customer can have one whose webhook has
-  // not landed yet. An account without a customer sends Stripe nothing.
+  // not landed yet. An account without a customer sends Dodo nothing.
   try {
     await cancelAndRefund(env, account);
   } catch (error) {
@@ -528,10 +531,10 @@ const plain = (text: string, status: number): Response =>
   });
 
 /**
- * Stripe's webhook. A bad signature answers 400 and is no error to report: anyone can send one.
- * When Stripe cannot be read back, it answers 503, so Stripe sends the event again later.
+ * Dodo's webhook. A bad signature answers 401 and is no error to report: anyone can send one.
+ * When Dodo cannot be read back, it answers 503, so Dodo sends the webhook again later.
  */
-const stripeWebhook = async (
+const dodoWebhook = async (
   request: Request,
   env: AccountSiteEnv
 ): Promise<Response> => {
@@ -541,15 +544,14 @@ const stripeWebhook = async (
     return plain("Too large.", 413);
   }
 
-  const signed = await verifyStripeSignature(
+  const signed = verifyDodoSignature(
     body,
-    request.headers.get("stripe-signature"),
-    env.STRIPE_WEBHOOK_SECRET ?? "",
-    Math.floor(Date.now() / 1000)
+    request.headers,
+    env.DODO_PAYMENTS_WEBHOOK_KEY ?? ""
   );
 
   if (!signed) {
-    return plain("Bad signature.", 400);
+    return plain("Bad signature.", 401);
   }
 
   let event: unknown;
@@ -561,10 +563,10 @@ const stripeWebhook = async (
   }
 
   try {
-    await applyStripeEvent(env, env.ACCOUNTS, event);
+    await applyDodoEvent(env, env.ACCOUNTS, event);
   } catch (error) {
     if (error instanceof BillingUnavailableError) {
-      return plain("Stripe is unavailable. Send it again.", 503);
+      return plain("Payments are unavailable. Send it again.", 503);
     }
 
     throw error;
@@ -573,7 +575,7 @@ const stripeWebhook = async (
   return Response.json({ received: true });
 };
 
-/** The account routes and the Stripe webhook, or null for any other path. */
+/** The account routes and Dodo's webhook, or null for any other path. */
 export const accountRoute = (
   request: Request,
   env: AccountSiteEnv,
@@ -582,9 +584,9 @@ export const accountRoute = (
 ): Promise<Response> | null => {
   const { method } = request;
 
-  if (pathname === STRIPE_WEBHOOK_PATH) {
+  if (pathname === DODO_WEBHOOK_PATH) {
     return method === "POST"
-      ? stripeWebhook(request, env)
+      ? dodoWebhook(request, env)
       : Promise.resolve(methodNotAllowed("POST"));
   }
 
