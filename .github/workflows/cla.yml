@@ -1,0 +1,183 @@
+name: CLA
+
+# Asks each author of a pull request's commits to accept CLA.md once, by commenting the sentence below,
+# and reports the answer as the commit status `CLA` on the pull request's head commit.
+#
+# It stays on GitHub Actions, not Depot CI with CI: Depot CI runs nothing for a pull request from a fork,
+# which is where most contributors who have not signed open theirs. It runs on pull_request_target, in
+# this repository's context, and never checks out or runs a pull request's code: it reads the commits'
+# authors and the comments through the API, and compares a comment's text with one fixed sentence.
+#
+# A signature is a line in signatures/cla.json on the branch `cla-signatures`, which the workflow
+# creates the first time someone signs. It records the GitHub account's id as well as its login, since
+# a login can change. A recreated fork pull request (recreate-fork-pr) keeps its commits unchanged, so
+# the status the original got stays on them.
+#
+# Who never signs: bots (a login ending in [bot]; Dependabot's runs get a read-only token, so they post
+# nothing), and anyone with write access here, who works for RIVI Software. A commit whose author email
+# is linked to no GitHub account cannot be matched to a signature: the comment asks its author to link it.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  # One run per pull request at a time, so two signatures never race to write the file.
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  cla:
+    name: Check signatures
+    if: >-
+      github.repository == 'rivi-software/agentic-seo-check' && (github.event_name == 'pull_request_target'
+      || (github.event.issue.pull_request && github.event.issue.state == 'open'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # signatures/cla.json on the cla-signatures branch
+      pull-requests: write # the comment that asks for a signature
+      issues: write # the same comment, through the issues API
+      statuses: write # the CLA status on the head commit
+    steps:
+      - name: Check and record signatures
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const SENTENCE = "I have read the CLA and I agree to its terms.";
+            const BRANCH = "cla-signatures";
+            const FILE = "signatures/cla.json";
+            const MARKER = "<!-- cla-check -->";
+            const VERSION = "1.0";
+            const { owner, repo } = context.repo;
+            const claUrl = `https://github.com/${owner}/${repo}/blob/main/CLA.md`;
+
+            const isComment = context.eventName === "issue_comment";
+            const number = isComment ? context.payload.issue.number : context.payload.pull_request.number;
+            const normalize = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
+            const signs = isComment && normalize(context.payload.comment.body) === normalize(SENTENCE);
+            const rechecks = isComment && normalize(context.payload.comment.body) === "recheck";
+            if (isComment && !signs && !rechecks) return;
+
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+            if (pr.user.login.endsWith("[bot]")) return;
+
+            // Every author of the pull request's commits. A commit without a linked account has no login.
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner,
+              repo,
+              pull_number: number,
+              per_page: 100,
+            });
+            const authors = new Map();
+            const unlinked = new Set();
+            for (const commit of commits) {
+              if (commit.author?.login) authors.set(commit.author.id, commit.author.login);
+              else unlinked.add(commit.commit.author?.name ?? "unknown");
+            }
+
+            const maintains = async (login) => {
+              try {
+                const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ owner, repo, username: login });
+                return ["admin", "maintain", "write"].includes(data.role_name);
+              } catch {
+                return false;
+              }
+            };
+
+            async function readSignatures() {
+              try {
+                const { data } = await github.rest.repos.getContent({ owner, repo, path: FILE, ref: BRANCH });
+                return { sha: data.sha, list: JSON.parse(Buffer.from(data.content, "base64").toString("utf8")) };
+              } catch (error) {
+                if (error.status === 404) return { sha: undefined, list: [] };
+                throw error;
+              }
+            }
+
+            async function ensureBranch() {
+              try {
+                await github.rest.git.getRef({ owner, repo, ref: `heads/${BRANCH}` });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                // An orphan branch: it shares no history with main, and holds the signatures only.
+                const { data: tree } = await github.rest.git.createTree({
+                  owner,
+                  repo,
+                  tree: [{ path: "README.md", mode: "100644", type: "blob", content: `Signatures of [CLA.md](${claUrl}), written by .github/workflows/cla.yml.\n` }],
+                });
+                const { data: commit } = await github.rest.git.createCommit({ owner, repo, message: "chore: start the CLA signatures", tree: tree.sha, parents: [] });
+                await github.rest.git.createRef({ owner, repo, ref: `refs/heads/${BRANCH}`, sha: commit.sha });
+              }
+            }
+
+            let { sha, list } = await readSignatures();
+
+            if (signs) {
+              const { id, login } = context.payload.comment.user;
+              if (authors.has(id) && !list.some((entry) => entry.id === id)) {
+                list = [
+                  ...list,
+                  {
+                    login,
+                    id,
+                    version: VERSION,
+                    pullRequest: number,
+                    comment: context.payload.comment.html_url,
+                    signedAt: context.payload.comment.created_at,
+                  },
+                ];
+                await ensureBranch();
+                ({ sha } = await readSignatures());
+                await github.rest.repos.createOrUpdateFileContents({
+                  owner,
+                  repo,
+                  branch: BRANCH,
+                  path: FILE,
+                  sha,
+                  message: `chore: ${login} signs the CLA in #${number}`,
+                  content: Buffer.from(`${JSON.stringify(list, null, 2)}\n`).toString("base64"),
+                });
+              }
+            }
+
+            const signed = new Set(list.map((entry) => entry.id));
+            const missing = [];
+            for (const [id, login] of authors) {
+              if (signed.has(id) || login.endsWith("[bot]") || (await maintains(login))) continue;
+              missing.push(login);
+            }
+            const ok = missing.length === 0 && unlinked.size === 0;
+
+            await github.rest.repos.createCommitStatus({
+              owner,
+              repo,
+              sha: pr.head.sha,
+              state: ok ? "success" : "failure",
+              context: "CLA",
+              description: ok ? "Every author has signed the CLA" : "An author has not signed the CLA",
+              target_url: claUrl,
+            });
+
+            // One comment per pull request, updated in place.
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
+            const previous = comments.find((comment) => comment.user.type === "Bot" && comment.body.includes(MARKER));
+            if (ok && !previous) return;
+
+            const lines = [MARKER];
+            if (ok) {
+              lines.push(`Every author of this pull request has signed the [Contributor License Agreement](${claUrl}). Thank you.`);
+            } else {
+              lines.push(`Thank you for your pull request. Before it can merge, each author of its commits accepts our [Contributor License Agreement](${claUrl}), once for all their contributions: it lets RIVI Software distribute and license your work, and you keep its copyright.`);
+              if (missing.length > 0) {
+                lines.push("", "To accept it, comment on this pull request with exactly this sentence:", "", "```", SENTENCE, "```", "", `Still to sign: ${missing.map((login) => `\`${login}\``).join(", ")}.`);
+              }
+              if (unlinked.size > 0) {
+                lines.push("", `Some commits have an author email linked to no GitHub account (${[...unlinked].map((name) => `\`${name.replace(/`/g, "")}\``).join(", ")}). Add that email to your GitHub account, or rewrite the commits with an email it has, then comment \`recheck\`.`);
+              }
+            }
+            const body = lines.join("\n");
+            if (previous) await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number: number, body });
