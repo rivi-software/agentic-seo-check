@@ -14,10 +14,12 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    // The MCP server's runtime and bindings (`cf workers types`), and Node's types for the core it
-    // bundles.
-    "types": ["./mcp/.cloudflare/types/index.d.ts", "node"]
+    // The Workers' runtime (scripts/types.ts; the bindings are src/env.d.ts's Env), and Node's types for the core
+    // they bundle and the scripts.
+    "types": ["./.generated/runtime.d.ts", "node"]
   },
-  "include": ["src", "test", "scripts", "stubs", "*.config.ts", "*/*.config.ts", "../src"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["src", "test", "scripts", "stubs", "*.config.ts", "../src"],
+  // The website's Next.js app has its own (site/tsconfig.json), and alchemy.run.ts too
+  // (tsconfig.alchemy.json): Alchemy's types bring a Node.js of their own.
+  "exclude": ["node_modules", "dist", "site"]
 }

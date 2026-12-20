@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // alchemy.run.ts alone: Alchemy's types reference a newer Node.js than the Workers' code is
+  // checked with (tsconfig.json), and the two Node.js types clash with the runtime's URL.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["alchemy.run.ts"],
+  "exclude": []
+}

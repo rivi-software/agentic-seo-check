@@ -32,7 +32,7 @@ Closes #
 **Deploys on merge:** yes / no
 
 <!-- Contract: a rule's id, severity, message and recommendation, the MCP tools' names and input schemas (local and hosted), the CLI's flags and exit codes, and the audit JSON. Extended is a new rule, option, tool or field, and a minor changeset. Broken is a rename, a removal or a change in meaning, a major changeset, and needs a maintainer's agreement in an issue first. -->
-<!-- Deploys: yes when the diff changes a path the Workers Builds watch paths in hosted/README.md (Deploys) include and do not exclude: both Workers then deploy with the merge. Most often that is src/, hosted/ outside its tests and docs, or package.json; check the list for the rest. -->
+<!-- Deploys: yes when the diff changes what the hosted Workers are built from: src/, hosted/ outside its tests, docs and local-only files such as .dev.vars, package.json or pnpm-lock.yaml. Every push to main whose checks pass runs the deploy job, and Alchemy hashes each Worker's inputs and skips one that has not changed, so no is a merge that changes none of them. -->
 
 ## Docs update
 

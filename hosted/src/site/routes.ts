@@ -1,12 +1,12 @@
-import { findRule } from "../../../src/core/rules/index.js";
 import { VERSION } from "../../../src/version.js";
 import { reportError } from "../analytics.js";
 import { FORMER_SITE_HOST, movedToOrigin } from "../limits.js";
 import { readReport } from "../shared-reports.js";
 /**
- * The routes of the website at agentic-seo.org (issues #39 and #168), which its own Worker serves
- * (worker.ts): the homepage with the audit form, the rules, the form's answer at /audit and the
- * files a crawler asks for. The fixed files the pages load (the script, the fonts, the share
+ * The routes of the website at agentic-seo.org (issues #39 and #168) that are no React page of the
+ * Next.js app (hosted/site/app/), which hands them here (handler.ts): the form's answer at /audit,
+ * the share links, the shared reports, the waitlist, the accounts and the files a crawler asks for.
+ * The homepage and the rules are React pages. The fixed files the pages load (the script, the fonts, the share
  * images, posthog-js, pdfmake) are static assets, which Cloudflare serves before this Worker runs
  * (scripts/assets.ts, issue #202). The MCP server's own paths on the hostname go to its Worker.
  */
@@ -24,9 +24,6 @@ import {
   SECURITY,
   secretPage,
 } from "./respond.js";
-import { RULES_PREFIX } from "./rule-info.js";
-import { rulePage } from "./rule-page.js";
-import { rulesPage } from "./rules-page.js";
 import { shareUpload } from "./share-api.js";
 import { sharePage } from "./share-page.js";
 import { openShare, shareImageCacheKey } from "./share.js";
@@ -34,10 +31,6 @@ import { sharedReportPage } from "./shared-page.js";
 import { waitlistRoute } from "./waitlist-routes.js";
 
 const TEXT = "text/plain; charset=utf-8";
-
-/** The address a link put in the field (`/?url=…`). It fills the field only: a GET never audits. */
-const prefill = (url: URL): string | undefined =>
-  url.searchParams.get("url")?.slice(0, 2048);
 
 /** Where a streamed answer's report goes in the page: text `esc` never lets a page write. */
 const REPORT_SLOT = "<!-- agentic-seo-check: report -->";
@@ -109,18 +102,6 @@ const audit = async (
   ctx.waitUntil(stream().catch(ignore));
 
   return new Response(readable, { status, headers });
-};
-
-/** A rule's page (issue #171), at a path that names a rule, or null for any other path. */
-const ruleResponse = (
-  request: Request,
-  path: string
-): Promise<Response> | null => {
-  const rule = path.startsWith(RULES_PREFIX)
-    ? findRule(path.slice(RULES_PREFIX.length))
-    : undefined;
-
-  return rule ? file(request, rulePage(rule), HTML) : null;
 };
 
 /** A share link's page, and its image with `.png` after it (issue #54). */
@@ -277,26 +258,6 @@ export const siteRoute = (
   }
 
   switch (url.pathname) {
-    case "/": {
-      return productHuntUpvotes(request, ctx).then((upvotes) =>
-        file(
-          request,
-          homePage({
-            open: formOpen(env),
-            crawls: formCrawls(env),
-            siteKey: env.TURNSTILE_SITE_KEY,
-            url: prefill(url),
-            upvotes,
-          }),
-          HTML
-        )
-      );
-    }
-
-    case "/rules": {
-      return file(request, rulesPage(), HTML);
-    }
-
     case "/robots.txt": {
       return file(request, SITE_ROBOTS_TXT, TEXT);
     }
@@ -310,11 +271,8 @@ export const siteRoute = (
     }
 
     default: {
-      // No page and no static asset.
-      return (
-        ruleResponse(request, url.pathname) ??
-        file(request, notFoundPage(), HTML, 404)
-      );
+      // No page, React's or the router's, and no static asset.
+      return file(request, notFoundPage(), HTML, 404);
     }
   }
 };

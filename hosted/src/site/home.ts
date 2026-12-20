@@ -25,6 +25,7 @@ import {
   publisher,
   SITE_ORIGIN,
 } from "./layout.js";
+import type { SitePage } from "./layout.js";
 import { scoreRing, severityChip } from "./report.js";
 
 /**
@@ -409,25 +410,24 @@ const DESCRIPTION = `Audit a page or a whole site for search engines and AI answ
 const answered = (state: HomeState): boolean =>
   Boolean(state.report) || Boolean(state.crawling);
 
-/** The homepage, with the audit form and what `state` puts under it. */
-export const homePage = (state: HomeState): string =>
-  layout({
-    path: "/",
-    title: `${PRODUCT_NAME}: SEO and AEO audits | ${MAKER}`,
+/** The homepage, with the audit form and what `state` puts under it, as the frame takes it. */
+export const homeView = (state: HomeState): SitePage => ({
+  path: "/",
+  title: `${PRODUCT_NAME}: SEO and AEO audits | ${MAKER}`,
+  description: DESCRIPTION,
+  turnstile: state.open,
+  data: {
+    "@type": "WebApplication",
+    name: PRODUCT_NAME,
+    url: `${SITE_ORIGIN}/`,
     description: DESCRIPTION,
-    turnstile: state.open,
-    data: {
-      "@type": "WebApplication",
-      name: PRODUCT_NAME,
-      url: `${SITE_ORIGIN}/`,
-      description: DESCRIPTION,
-      applicationCategory: "DeveloperApplication",
-      operatingSystem: "Any",
-      isAccessibleForFree: true,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
-      publisher,
-    },
-    body: `<section class="hero hero-glow${answered(state) ? " hero-tool" : ""}" aria-labelledby="hero-title">
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Any",
+    isAccessibleForFree: true,
+    offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
+    publisher,
+  },
+  body: `<section class="hero hero-glow${answered(state) ? " hero-tool" : ""}" aria-labelledby="hero-title">
 <div class="wrap">
 <div class="hero-copy">
 ${answered(state) ? "" : `<p class="pill rise"><span class="dot" aria-hidden="true"></span>Free and open source, by ${MAKER}</p>`}
@@ -447,9 +447,9 @@ ${state.report ?? ""}
 <h2 id="loop-title">Audit, fix, check again.</h2>
 </div>
 <ol class="steps">${STEPS.map(
-      ([figure, title, text], index) =>
-        `<li class="step"><div class="fig" aria-hidden="true">${figure}</div><span class="step-index">0${index + 1}</span><h3>${title}</h3><p>${text}</p></li>`
-    ).join("")}</ol>
+    ([figure, title, text], index) =>
+      `<li class="step"><div class="fig" aria-hidden="true">${figure}</div><span class="step-index">0${index + 1}</span><h3>${title}</h3><p>${text}</p></li>`
+  ).join("")}</ol>
 </div>
 </section>
 <section class="section" id="checks" aria-labelledby="checks-title">
@@ -495,9 +495,9 @@ ${botChips()}
 <p>So it can audit, fix and check again by itself.</p>
 </div>
 <ul class="cards routes">${ROUTES.map(
-      ([iconName, title, text, command, [href, label]], index) =>
-        `<li class="card${index === 2 ? " route-featured" : ""}"><span class="card-icon">${icon(iconName)}</span>${index === 2 ? '<span class="chip corner"><span class="dot" aria-hidden="true"></span>No install</span>' : ""}<h3>${title}</h3><p>${text}</p><div class="install" data-copy="${ROUTE_SNIPPETS[index] ?? "route"}">${command}</div><a class="link-arrow" href="${href}">${label}${icon("arrow", "arrow")}</a></li>`
-    ).join("")}</ul>
+    ([iconName, title, text, command, [href, label]], index) =>
+      `<li class="card${index === 2 ? " route-featured" : ""}"><span class="card-icon">${icon(iconName)}</span>${index === 2 ? '<span class="chip corner"><span class="dot" aria-hidden="true"></span>No install</span>' : ""}<h3>${title}</h3><p>${text}</p><div class="install" data-copy="${ROUTE_SNIPPETS[index] ?? "route"}">${command}</div><a class="link-arrow" href="${href}">${label}${icon("arrow", "arrow")}</a></li>`
+  ).join("")}</ul>
 </div>
 </section>
 <section class="section" id="privacy" aria-labelledby="keeps-title">
@@ -521,15 +521,17 @@ ${listingBadges(state.upvotes)}
 </div>
 </div>
 </section>`,
-  });
+});
 
-export const notFoundPage = (): string =>
-  layout({
-    path: "/404",
-    title: `Not found | ${PRODUCT_NAME}`,
-    description: `This address is not a page of the ${PRODUCT_NAME} website.`,
-    data: { "@type": "WebPage", name: "Not found" },
-    body: `<section class="hero hero-glow notfound" aria-labelledby="notfound-title">
+/** The homepage as a document, for the form's answers, which the router sends (routes.ts). */
+export const homePage = (state: HomeState): string => layout(homeView(state));
+
+export const notFoundView = (): SitePage => ({
+  path: "/404",
+  title: `Not found | ${PRODUCT_NAME}`,
+  description: `This address is not a page of the ${PRODUCT_NAME} website.`,
+  data: { "@type": "WebPage", name: "Not found" },
+  body: `<section class="hero hero-glow notfound" aria-labelledby="notfound-title">
 <div class="wrap">
 <div class="hero-copy">
 <p class="notfound-code">404</p>
@@ -539,4 +541,6 @@ export const notFoundPage = (): string =>
 </div>
 </div>
 </section>`,
-  });
+});
+
+export const notFoundPage = (): string => layout(notFoundView());

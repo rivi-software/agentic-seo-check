@@ -3,34 +3,12 @@
  * and the cache headers of a page at an address it keeps (fresh.ts). The router (routes.ts) and
  * the waitlist's routes (waitlist-routes.ts) answer through it.
  */
-import { POSTHOG_HOST } from "../../../src/telemetry/posthog.js";
 import { freshResponse } from "../fresh.js";
+import { SECURITY } from "./security.js";
 
 export const HTML = "text/html; charset=utf-8";
 
-/**
- * Scripts from this site and Turnstile only, and none inline: a report quotes the audited page,
- * and nothing in it may run. Styles are the page's own <style>. The pages send their analytics
- * (issue #57) to PostHog's managed proxy, the only place besides this site they connect to.
- */
-const CSP = [
-  "default-src 'none'",
-  "script-src 'self' https://challenges.cloudflare.com",
-  "style-src 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "frame-src https://challenges.cloudflare.com",
-  `connect-src 'self' ${POSTHOG_HOST}`,
-  "form-action 'self'",
-  "base-uri 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-export const SECURITY = {
-  "content-security-policy": CSP,
-  "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
-};
+export { pageSecurity, SECURITY } from "./security.js";
 
 /** A page or a file at an address it keeps from deploy to deploy, which browsers ask for again. */
 export const file = (

@@ -145,8 +145,8 @@ const links = (host: Host, url: string, items: [string, string][]): string =>
     )
     .join("");
 
-const footer = (host: Host): string => `<footer class="site-footer">
-<div class="wrap">
+/** What the footer holds, inside its <footer class="site-footer">. */
+export const footerInner = (host: Host): string => `<div class="wrap">
 <div class="footer-grid">
 <div class="footer-brand">
 <a class="site-logo" href="${linkFrom(host.origin, `${SITE_ORIGIN}/`)}">${MARK}<span>RIVI ${PRODUCT_NAME}</span></a>
@@ -167,8 +167,10 @@ ${FOOTER.map(
 <p>Open source (MIT), made by <a href="${MAKER_URL}">${MAKER}</a>.</p>
 <div class="footer-links"><a href="${PRIVACY_URL}">Privacy policy</a><button class="footer-consent" type="button" data-consent-settings hidden>Cookie settings</button><a href="${MAKER_URL}">rivi.software</a></div>
 </div>
-</div>
-</footer>`;
+</div>`;
+
+const footer = (host: Host): string =>
+  `<footer class="site-footer">\n${footerInner(host)}\n</footer>`;
 
 /**
  * The cookie banner (issue #57). It stays hidden until site.js has loaded PostHog and the visitor
@@ -176,25 +178,30 @@ ${FOOTER.map(
  * choice, and after "Decline", PostHog counts the visit without a cookie and records nothing;
  * "Accept" also starts a session recording, masked (issue #181).
  */
-const CONSENT_BANNER = `<section class="consent" id="consent" aria-labelledby="consent-title" hidden>
-<p class="consent-title" id="consent-title">One cookie, if you allow it</p>
+export const CONSENT_INNER = `<p class="consent-title" id="consent-title">One cookie, if you allow it</p>
 <p>This site counts visits with PostHog (EU), without cookies. May it set a cookie that recognises your browser when you come back, and record your visits to improve the site, with what you type and every report hidden? <a href="${PRIVACY_URL}">Privacy policy</a></p>
-<div class="consent-actions"><button class="btn btn-secondary btn-sm" type="button" data-consent="decline">Decline</button><button class="btn btn-primary btn-sm" type="button" data-consent="accept">Accept</button></div>
+<div class="consent-actions"><button class="btn btn-secondary btn-sm" type="button" data-consent="decline">Decline</button><button class="btn btn-primary btn-sm" type="button" data-consent="accept">Accept</button></div>`;
+
+const CONSENT_BANNER = `<section class="consent" id="consent" aria-labelledby="consent-title" hidden>
+${CONSENT_INNER}
 </section>`;
 
-/**
- * The whole document of `page`, on the hostname of `host`. Every page opens with a heading in
- * Bricolage Grotesque over copy in Geist, so it preloads both: without that, the heading would
- * paint in Geist and then reflow.
- */
-export const frame = (host: Host, page: FramePage): string => {
-  const url = `${host.origin}${page.path}`;
+/** The address of `page` on `host`, which its canonical link and og:url name. */
+export const pageUrl = (host: Host, page: FramePage): string =>
+  `${host.origin}${page.path}`;
 
-  const image = page.image ?? {
+/** The share image of `page`: its own, or its host's card. */
+export const pageImage = (
+  host: Host,
+  page: FramePage
+): { url: string; alt: string } =>
+  page.image ?? {
     url: `${host.origin}${host.card.path}`,
     alt: cardAlt(host.card),
   };
 
+/** The page's structured data beside the publisher, as the JSON of its ld+json script. */
+export const structuredData = (host: Host, page: FramePage): string => {
   const organization: JsonObject = {
     "@type": "Organization",
     "@id": PUBLISHER_ID,
@@ -203,6 +210,40 @@ export const frame = (host: Host, page: FramePage): string => {
     logo: `${host.origin}/favicon.svg`,
     sameAs: ["https://github.com/rivi-software"],
   };
+
+  return scriptSafe(
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [organization, page.data],
+    })
+  );
+};
+
+/** What the header holds, inside its <header class="site-header">, on the page at `url`. */
+export const headerInner = (
+  host: Host,
+  url: string
+): string => `<div class="wrap header-inner">
+<a class="site-logo" href="${linkFrom(host.origin, `${SITE_ORIGIN}/`)}">${MARK}<span>RIVI ${PRODUCT_NAME}</span></a>
+<nav class="nav" aria-label="Site">${links(host, url, NAV)}</nav>
+<div class="header-actions">
+<a class="btn btn-secondary btn-sm header-github" href="${REPOSITORY_URL}">${GITHUB_MARK}GitHub</a>
+<a class="btn btn-primary btn-sm header-cta" href="${linkFrom(host.origin, host.action.href)}">${host.action.label}${icon("arrow", "arrow")}</a>
+<details class="menu">
+<summary><span class="menu-lines" aria-hidden="true"></span><span class="sr-only">Menu</span></summary>
+<nav class="menu-panel" aria-label="Menu">${links(host, url, [...NAV, [REPOSITORY_URL, "GitHub"], [host.action.href, host.action.label]])}</nav>
+</details>
+</div>
+</div>`;
+
+/**
+ * The whole document of `page`, on the hostname of `host`. Every page opens with a heading in
+ * Bricolage Grotesque over copy in Geist, so it preloads both: without that, the heading would
+ * paint in Geist and then reflow.
+ */
+export const frame = (host: Host, page: FramePage): string => {
+  const url = pageUrl(host, page);
+  const image = pageImage(host, page);
 
   return `<!doctype html>
 <html lang="en">
@@ -228,12 +269,7 @@ export const frame = (host: Host, page: FramePage): string => {
 <meta property="og:image:alt" content="${esc(image.alt)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@${X_ACCOUNT}">
-<script type="application/ld+json">${scriptSafe(
-    JSON.stringify({
-      "@context": "https://schema.org",
-      "@graph": [organization, page.data],
-    })
-  )}</script>
+<script type="application/ld+json">${structuredData(host, page)}</script>
 <style>${STYLE}${page.style ?? ""}</style>
 <script src="/site.js" defer></script>${
     page.turnstile
@@ -244,18 +280,7 @@ export const frame = (host: Host, page: FramePage): string => {
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
-<div class="wrap header-inner">
-<a class="site-logo" href="${linkFrom(host.origin, `${SITE_ORIGIN}/`)}">${MARK}<span>RIVI ${PRODUCT_NAME}</span></a>
-<nav class="nav" aria-label="Site">${links(host, url, NAV)}</nav>
-<div class="header-actions">
-<a class="btn btn-secondary btn-sm header-github" href="${REPOSITORY_URL}">${GITHUB_MARK}GitHub</a>
-<a class="btn btn-primary btn-sm header-cta" href="${linkFrom(host.origin, host.action.href)}">${host.action.label}${icon("arrow", "arrow")}</a>
-<details class="menu">
-<summary><span class="menu-lines" aria-hidden="true"></span><span class="sr-only">Menu</span></summary>
-<nav class="menu-panel" aria-label="Menu">${links(host, url, [...NAV, [REPOSITORY_URL, "GitHub"], [host.action.href, host.action.label]])}</nav>
-</details>
-</div>
-</div>
+${headerInner(host, url)}
 </header>
 <main id="main" tabindex="-1">
 ${page.body}

@@ -1,6 +1,6 @@
 /**
- * The Workers as Cloudflare runs them: built by Wrangler from the configurations cf deploys, run in
- * workerd, and driven over Streamable HTTP by the SDK's client, as test/mcp.test.ts drives the
+ * The Workers as Cloudflare runs them: the MCP server's built by Wrangler and the website's by
+ * OpenNext, with the bindings Alchemy deploys them with (scripts/wrangler-config.ts), run in workerd, and driven over Streamable HTTP by the SDK's client, as test/mcp.test.ts drives the
  * local server over stdio. The Workers' own requests go to `site`, never to the internet.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -30,11 +30,13 @@ import { auditHtml } from "../../src/core/audit.ts";
 import { HOSTED_LIMITS } from "../../src/core/hosted.ts";
 import { POSTHOG_HOST } from "../../src/telemetry/posthog.ts";
 import type { Worker } from "../scripts/defines.ts";
-import { readConfig, readVersion } from "../scripts/defines.ts";
+import { readVersion } from "../scripts/defines.ts";
+import { wranglerConfig } from "../scripts/wrangler-config.ts";
 import { SERVER_PATHS } from "../src/limits.ts";
 import { PDFMAKE_PATH } from "../src/site/files.ts";
 import { PDF_FONT_DIR, PDF_FONTS } from "../src/site/pdf.ts";
 import { FONT_PATHS } from "../src/ui/style.ts";
+import { RESOURCES } from "../workers.config.ts";
 import { ACCOUNTS_SCHEMA } from "./helpers/accounts-schema.ts";
 
 /** The one hostname of both Workers (issue #168): the MCP server's Worker has its own paths there. */
@@ -389,32 +391,30 @@ interface StartOptions {
   without?: string[];
 }
 
-/** The starts in turn: each reads its configuration from the working directory (startIn). */
+/** The starts in turn: Wrangler's dev servers start best one at a time. */
 let starting: Promise<unknown> = Promise.resolve();
 
+/** The variables of local runs (.dev.vars): Turnstile's test keys, the test signing key and more. */
+const DEV_VARS = new URL("../.dev.vars", import.meta.url).pathname;
+
 /**
- * Starts a Worker in its own directory, hosted/mcp/ or hosted/site/: Wrangler reads
- * cloudflare.config.ts and wrangler.config.ts from the working directory, as cf does, and takes no
- * path to them. The directory is the Worker's until it is ready.
+ * Starts a Worker from the configuration scripts/wrangler-config.ts writes for it, with the variables of
+ * .dev.vars over its own.
  */
 const startIn = (
   which: Worker,
   options: Parameters<typeof unstable_startWorker>[0]
 ) => {
   const started = starting.then(async () => {
-    const before = process.cwd();
+    const running = await unstable_startWorker({
+      ...options,
+      config: wranglerConfig(which),
+      envFiles: [DEV_VARS],
+    });
 
-    process.chdir(new URL(`../${which}/`, import.meta.url).pathname);
+    await running.ready;
 
-    try {
-      const running = await unstable_startWorker(options);
-
-      await running.ready;
-
-      return running;
-    } finally {
-      process.chdir(before);
-    }
+    return running;
   });
 
   starting = started.catch(() => null);
@@ -455,7 +455,6 @@ const start = (
       ),
     },
     dev: {
-      experimentalNewConfig: true,
       origin: { hostname: new URL(origin).hostname, secure: true },
       server: { hostname: "127.0.0.1", port: 0 },
       inspector: false,
@@ -1188,7 +1187,22 @@ describe("the hosted Worker in workerd", () => {
 
       const after = events.length;
       const res = await fetch(new URL("/__scheduled?cron=17+3+*+*+*", base));
-      const [error] = await eventsAfter(after, "$exception");
+
+      // The same schedule purges the website's waitlist (issue #232), whose local database has no
+      // tables here: its error is the route website:cron's.
+      const error = await vi.waitFor(() => {
+        const found = events
+          .slice(after)
+          .find(
+            (e) =>
+              e.event === "$exception" &&
+              e.properties?.["route"] === "server:cron"
+          );
+
+        assert(found, "an $exception event of server:cron");
+
+        return found;
+      });
 
       expect(res.status).toBe(500);
       expect(error?.properties).toMatchObject({
@@ -1371,7 +1385,7 @@ describe("the hosted Worker in workerd", () => {
       ]).toStrictEqual([true, false]);
       // The footer's Cookie settings, then the banner: both hidden until PostHog has loaded.
       expect(page).toMatch(
-        /data-consent-settings hidden[\s\S]*<section class="consent" id="consent"[^>]*hidden>/u
+        /data-consent-settings hidden[\s\S]*<section class="consent" id="consent"[^>]*hidden(?:="")?>/u
       );
       expect(home.res.headers.get("content-security-policy")).toContain(
         "connect-src 'self' https://g.rivi.software"
@@ -1443,10 +1457,61 @@ describe("the hosted Worker in workerd", () => {
       expect(mcp.status).toBe(405);
     });
 
-    it("has browsers ask for its pages and scripts on every visit, on both hostnames, and answers 304 while they are unchanged (issue #160)", async () => {
+    it("gives its React pages their Content-Security-Policy with a trailing slash too, and a 404 to a rule that does not decode", async () => {
+      const answers = await Promise.all(
+        ["/rules/", "/rules/title.missing/", "/rules/%25"].map(async (path) => {
+          const res = await website.fetch(`${SITE}${path}`);
+          await res.arrayBuffer();
+
+          return [
+            path,
+            res.status,
+            /'nonce-[^']+'/u.test(
+              res.headers.get("content-security-policy") ?? ""
+            ),
+          ];
+        })
+      );
+
+      expect(answers).toStrictEqual([
+        ["/rules/", 200, true],
+        ["/rules/title.missing/", 200, true],
+        ["/rules/%25", 404, true],
+      ]);
+    });
+
+    it("has browsers ask for its React pages anew on every visit, each with a nonce of its own", async () => {
+      const pages = await Promise.all(
+        ["/", "/rules"].flatMap((path) =>
+          [0, 1].map(async () => {
+            const res = await ask(["site", path]);
+            await res.arrayBuffer();
+
+            return res.headers;
+          })
+        )
+      );
+
+      const nonces = pages.map(
+        (headers) =>
+          /'nonce-(?<nonce>[^']+)'/u.exec(
+            headers.get("content-security-policy") ?? ""
+          )?.groups?.nonce
+      );
+
+      // Next.js renders them on each request, never kept: the nonce in the page changes each time.
+      expect(
+        pages.map((headers) => headers.get("cache-control"))
+      ).toStrictEqual(
+        pages.map(
+          () => "private, no-cache, no-store, max-age=0, must-revalidate"
+        )
+      );
+      expect(new Set(nonces).size).toBe(pages.length);
+    });
+
+    it("has browsers ask for its other pages and scripts on every visit, on both hostnames, and answers 304 while they are unchanged (issue #160)", async () => {
       const files = [
-        ["site", "/"],
-        ["site", "/rules"],
         ["site", "/site.js"],
         ["site", "/ph.js"],
         ["site", "/ph-recorder.js"],
@@ -1481,8 +1546,8 @@ describe("the hosted Worker in workerd", () => {
       ).toStrictEqual(files.map(() => ["no-cache", 304, 0]));
       // One script, and one recorder, for both hostnames' pages. Their ETags may differ locally,
       // where the two requests ask for different encodings.
+      expect(answers[0]?.[3]).toBe(answers[5]?.[3]);
       expect(answers[2]?.[3]).toBe(answers[7]?.[3]);
-      expect(answers[4]?.[3]).toBe(answers[9]?.[3]);
     });
 
     it("serves pdfmake with the code that draws a report's PDF, and its TrueType fonts", async () => {
@@ -1894,13 +1959,10 @@ describe("the hosted Worker in workerd", () => {
 
     /** Wrangler's Local Explorer, which reads the local D1 database and the emails sent. */
     const EXPLORER = `${ORIGIN}/cdn-cgi/local/explorer/api`;
-    // The ids as the configuration names them, so the tests keep working once RIVI puts the real
-    // database's and namespace's ids there in place of the placeholders.
-    const { env: serverEnv } = readConfig("mcp");
+    // The ids as the configuration names them (workers.config.ts).
+    const ACCOUNTS_ID = RESOURCES.ACCOUNTS.id;
 
-    const ACCOUNTS_ID = serverEnv.ACCOUNTS.id;
-
-    const OAUTH_KV_ID = serverEnv.OAUTH_KV.id;
+    const OAUTH_KV_ID = RESOURCES.OAUTH_KV.id;
 
     const SqlAnswer = z.object({
       result: z.array(

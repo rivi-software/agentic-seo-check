@@ -4,7 +4,7 @@
  */
 import { MCP_URL, SITE_ORIGIN } from "../limits.js";
 import { frame } from "../ui/frame.js";
-import type { FramePage } from "../ui/frame.js";
+import type { FramePage, Host } from "../ui/frame.js";
 import { SITE_CARD } from "../ui/og.js";
 
 export { SITE_ORIGIN } from "../limits.js";
@@ -16,10 +16,11 @@ export const HOSTED_PAGE = MCP_URL;
 
 export type SitePage = FramePage;
 
-const SITE = {
+/** The website's hostname, as the frame takes it: the header's button and the share image. */
+export const SITE_HOST: Host = {
   origin: SITE_ORIGIN,
   action: { href: `${HOSTED_PAGE}#add`, label: "Add to your assistant" },
   card: SITE_CARD,
 };
 
-export const layout = (page: SitePage): string => frame(SITE, page);
+export const layout = (page: SitePage): string => frame(SITE_HOST, page);

@@ -2,7 +2,7 @@
  * The MCP server's pages: its own, at /mcp for a browser (how to add the server, its limits, what
  * it cannot do, privacy, abuse), and the page the User-Agent links to (what the requests are and
  * how to stop them). They share the website's frame (ui/frame.ts) and hostname (issue #168).
- * The pages state the limits from mcp/cloudflare.config.ts, so they cannot drift from what the
+ * The pages state the limits from workers.config.ts, so they cannot drift from what the
  * Worker enforces, and they pass the server's own audit.
  */
 import { MAKER, PRODUCT_NAME, REPOSITORY_URL } from "../../src/brand.js";
@@ -199,7 +199,7 @@ const mark = (yes: boolean): string =>
     : `<span class="no">${icon("x")}<span class="sr-only">No</span></span>`;
 
 /**
- * The landing page at /, with the `daily` limits and the rate limits of mcp/cloudflare.config.ts,
+ * The landing page at /, with the `daily` limits and the rate limits of workers.config.ts,
  * and the `upvotes` on Product Hunt when the Worker could read them.
  */
 export const landingPage = (daily: DailyLimits, upvotes?: string): string =>

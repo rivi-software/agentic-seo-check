@@ -46,7 +46,7 @@ pnpm install
 pnpm run verify
 ```
 
-`verify` runs what CI runs, in order: `format:check` (Oxfmt), `lint` (Oxlint), `check` (TypeScript over the sources, tests and configs), `test` (Vitest), `build`, `check:package`, which packs the package as npm would get it and checks its types, its entry point and both commands from the tarball, and `hosted:verify`, the hosted server's typecheck, its bundle and its tests in workerd (`hosted/`). `pnpm run dev audit https://example.com` runs the CLI from source; `pnpm run mcp` starts the MCP server from source; `pnpm run hosted:dev` runs the hosted server locally, and `pnpm run site:dev`, beside it, the website.
+`verify` runs what CI runs, in order: `format:check` (Oxfmt), `lint` (Oxlint), `check` (TypeScript over the sources, tests and configs), `test` (Vitest), `build`, `check:package`, which packs the package as npm would get it and checks its types, its entry point and both commands from the tarball, and `hosted:verify`, the hosted Workers' typecheck, their builds as a deploy makes them and their tests in workerd (`hosted/`). `pnpm run dev audit https://example.com` runs the CLI from source; `pnpm run mcp` starts the MCP server from source; `pnpm run hosted:dev` runs the hosted server and the website locally.
 
 `--render` and `--lighthouse` need a Chromium: Google Chrome, or `pnpm run dev install-browser`. The test suite does not launch a browser.
 
@@ -105,7 +105,7 @@ depot ci logs <run-id> --job <checks|node|verify>
 depot ci retry <run-id> --failed
 ```
 
-The hosted Workers deploy through Cloudflare's Workers Builds, not a workflow here ([hosted/README.md](hosted/README.md#deploys)). `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
+The hosted Workers deploy from Depot CI: the `deploy` job of `.depot/workflows/ci.yml` runs Alchemy after each push to `main` whose checks pass ([hosted/README.md](hosted/README.md#deploys)). `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
 - `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.

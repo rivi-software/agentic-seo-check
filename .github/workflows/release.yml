@@ -1,8 +1,8 @@
 name: Release
 
-# Publishes to npm only. The hosted server and the website deploy through Workers Builds
-# (hosted/README.md), which the push of a release's version commit starts like any other change to
-# main.
+# Publishes to npm only. The hosted server and the website deploy from the deploy job of Depot CI
+# (.depot/workflows/ci.yml, with Alchemy; hosted/README.md), which the push of a release's version
+# commit starts like any other change to main.
 #
 # On GitHub Actions, not Depot CI with CI (issue #127): npm's trusted publishing takes the OIDC
 # token of a GitHub-hosted runner.

@@ -35,8 +35,8 @@ declare const HOSTED_RATE_LIMITS: Record<
 
 /**
  * The one hostname of the website and the MCP server (issue #168). The website's Worker has it as
- * its custom domain (src/site/worker.ts); the MCP server's Worker takes routes on it for its own
- * paths (mcp/cloudflare.config.ts), which Cloudflare puts before the custom domain.
+ * its custom domain (workers.config.ts); the MCP server's Worker takes routes on it for its own
+ * paths (workers.config.ts), which Cloudflare puts before the custom domain.
  */
 export {
   MCP_URL,
@@ -45,7 +45,7 @@ export {
 } from "../../src/brand.js";
 
 /**
- * The MCP server's own paths on ORIGIN, which its Worker's routes take (mcp/cloudflare.config.ts);
+ * The MCP server's own paths on ORIGIN, which its Worker's routes take (workers.config.ts);
  * the website's Worker has the rest. configs.test.ts holds the routes to this list.
  */
 export const SERVER_PATHS: readonly string[] = [
@@ -74,8 +74,7 @@ export const PREMIUM_HOST = "premium.agentic-seo.org";
 
 export const PREMIUM_ORIGIN = `https://${PREMIUM_HOST}`;
 
-/** The website's hostname before issue #168, which sends every request to ORIGIN (site/routes.ts). */
-export const FORMER_SITE_HOST = "agentic-seo.rivi.software";
+export { FORMER_SITE_HOST, movedToOrigin } from "./moved.js";
 
 /**
  * The origin the bot names in its User-Agent and its Signature-Agent, whose key directory
@@ -89,20 +88,6 @@ export const BOT_ORIGIN = "https://mcp.agentic-seo.rivi.software";
  * that says what the requests are and how to stop them.
  */
 export const USER_AGENT = `Mozilla/5.0 (compatible; agentic-seo-check/${VERSION}; +${BOT_ORIGIN}/crawler)`;
-
-/**
- * `request` sent on to the same path and query on ORIGIN, or to `path` there: 301 for a GET or a
- * HEAD, which search engines read as a move, and 308 for anything else, which keeps a POST a POST.
- */
-export const movedToOrigin = (request: Request, path?: string): Response => {
-  const { pathname, search } = new URL(request.url);
-  const read = request.method === "GET" || request.method === "HEAD";
-
-  return new Response(null, {
-    status: read ? 301 : 308,
-    headers: { location: `${WEBSITE_URL}${path ?? pathname}${search}` },
-  });
-};
 
 export type LimitName =
   | "SITE_REQUESTS"
@@ -124,7 +109,7 @@ export const rateLimit = (name: LimitName): RateLimitText => {
   const config = HOSTED_RATE_LIMITS[name];
 
   if (!config) {
-    throw new Error(`mcp/cloudflare.config.ts has no rate limit ${name}.`);
+    throw new Error(`workers.config.ts has no rate limit ${name}.`);
   }
 
   return {
@@ -238,7 +223,7 @@ export type DailyLimits = Pick<
 
 /**
  * The bindings and variables the limits use, in both Workers' configurations alike
- * (shared.config.ts).
+ * (workers.config.ts).
  */
 export interface LimitsEnv extends StateEnv<DayCounter>, CruxEnv, PsiEnv {
   MODE: string;

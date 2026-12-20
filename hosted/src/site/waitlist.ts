@@ -328,8 +328,8 @@ WHERE excluded.sent_at - sent_at >= ?
 RETURNING confirmed_at`;
 
 /**
- * Deletes the unconfirmed addresses whose link has run out. The website's Worker runs it each day
- * (its cron trigger, worker.ts), so an address nobody confirmed is gone within a day of its seven,
+ * Deletes the unconfirmed addresses whose link has run out. The MCP server's cron trigger runs it each
+ * day (src/index.ts), for the website, whose Worker Next.js builds without one, so an address nobody confirmed is gone within a day of its seven,
  * however quiet the waitlist is.
  */
 export const purgeExpired = async (
