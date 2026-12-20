@@ -1,11 +1,11 @@
 /**
- * Writes the website's fixed files into hosted/.generated/assets/, which both Workers serve as
- * Workers Static Assets (issue #202): the website's from its hostname, before its code runs, and
- * the MCP server's under `hosted:dev` only, where it answers every path itself (src/index.ts). A
- * request for one costs no Worker invocation and no CPU, and Cloudflare's asset server sends the
- * ETag and the 304 that src/fresh.ts sends for a page. Each configuration's `build.command` runs it
- * before each build. The directory is not committed.
- *   node scripts/assets.ts
+ * Writes the website's fixed files, which both Workers serve as Workers Static Assets (issue #202):
+ * the website's from its hostname, before its code runs, and the MCP server's in a local run only,
+ * where it answers every path itself (src/index.ts). A request for one costs no Worker invocation
+ * and no CPU, and Cloudflare's asset server sends the ETag and the 304 that src/fresh.ts sends for
+ * a page. The website's build runs it into site/public/ (site/open-next.config.ts), and Alchemy
+ * into .generated/assets/ for the MCP server (alchemy.run.ts). Neither directory is committed.
+ *   node scripts/assets.ts [directory under hosted/]
  *
  * - /site.js, the pages' script (src/site/files.ts), and /favicon.svg, the mark (src/brand.ts).
  * - /ph.js, posthog-js's slim ES module build, which loads no other script, with the three
@@ -38,11 +38,21 @@ import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
 
+import { SITE_VARS } from "../workers.config.ts";
 import type * as Sources from "./asset-sources.ts";
-import { defines, readConfig, WORKERD_STUBS } from "./defines.ts";
+import { defines, WORKERD_STUBS } from "./defines.ts";
 
 const hosted = new URL("../", import.meta.url);
-const target = new URL(".generated/assets/", hosted);
+
+/**
+ * Where the files go, under hosted/: the directory the command names, the website's site/public/
+ * when it builds (site/open-next.config.ts), or .generated/assets/ for the MCP server's ASSETS
+ * (alchemy.run.ts).
+ */
+const target = new URL(
+  `${(process.argv[2] ?? ".generated/assets").replace(/\/*$/u, "")}/`,
+  hosted
+);
 
 /** The Worker's modules this script reads (asset-sources.ts), bundled for Node with the build's defines. */
 const loadSources = async () => {
@@ -134,7 +144,7 @@ const headerRules = (rules: [string, Record<string, string>][]): string =>
     .join("");
 
 // The ingestion host the pages start posthog-js with; the analytics are off while it is empty.
-const host = readConfig("site").env.POSTHOG_HOST.value;
+const host = SITE_VARS.POSTHOG_HOST;
 
 // posthog-js and its recorder bundle while the Worker's modules do.
 const [sources, posthog] = await Promise.all([
@@ -245,6 +255,8 @@ write(
   "/_headers",
   headerRules([
     ["/*", SECURITY],
+    // Next.js's own files, whose names carry a hash of their contents.
+    ["/_next/static/*", { "cache-control": CACHE.immutable }],
     ...FILES.map((file): [string, Record<string, string>] => [
       file.path,
       { "cache-control": CACHE[file.cache] },

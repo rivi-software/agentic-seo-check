@@ -11,6 +11,7 @@ import type { RuleMeta, Severity } from "../../../src/core/types.js";
 import { icon } from "../ui/icons.js";
 import { esc, safeHref } from "./html.js";
 import { layout, publisher, SITE_ORIGIN } from "./layout.js";
+import type { SitePage } from "./layout.js";
 import { severityChip } from "./report.js";
 import {
   AUDIT_LABEL,
@@ -100,7 +101,7 @@ const descriptionOf = (rule: RuleMeta): string => {
   return `${lead.slice(0, lead.lastIndexOf(" ", 157))}…`;
 };
 
-export const rulePage = (rule: RuleMeta): string => {
+export const ruleView = (rule: RuleMeta): SitePage => {
   const audit = auditOf(rule);
   const category = CATEGORY_LABEL[rule.category];
   const usage = ruleUsage(rule);
@@ -114,7 +115,7 @@ export const rulePage = (rule: RuleMeta): string => {
     ? REQUIREMENTS[rule.requires].when
     : `Runs on every ${AUDIT_LABEL[audit]}: of a page, a crawl, a build directory or HTML.`;
 
-  return layout({
+  return {
     path: rulePath(rule.id),
     title: titleOf(rule),
     description,
@@ -197,5 +198,7 @@ ${fact("Where", runsWhere(rule))}
 <p class="rule-aside-note">Does this rule report a problem a page does not have? Tell us: an agent fixes what the audit reports, so a wrong finding makes work nobody needed.</p>
 </aside>
 </div>`,
-  });
+  };
 };
+
+export const rulePage = (rule: RuleMeta): string => layout(ruleView(rule));

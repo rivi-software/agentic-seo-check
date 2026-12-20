@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // The website's Next.js app, with the Worker's code it imports (../tsconfig.json).
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["../.generated/runtime.d.ts", "node"],
+    "plugins": [{ "name": "next" }]
+  },
+  "include": ["**/*.ts", "**/*.tsx", "../src/site/modules.d.ts", "../src/env.d.ts"],
+  "exclude": ["node_modules", ".next", ".open-next", "public"]
+}

@@ -68,7 +68,8 @@ export const WEB_AUDIT = "web_audit_page";
 /** The name the record of a crawl from the form has. */
 export const WEB_CRAWL = "web_crawl_site";
 
-const MAX_URL_CHARS = 2048;
+/** The longest address the form takes, and the field a link fills. */
+export const MAX_URL_CHARS = 2048;
 
 /** The form is on when Turnstile is set up and the server is not paused: it never runs unchecked. */
 export const formOpen = (env: SiteEnv): boolean =>

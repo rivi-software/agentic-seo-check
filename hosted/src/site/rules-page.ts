@@ -13,6 +13,7 @@ import type { Category, RuleMeta, Severity } from "../../../src/core/types.js";
 import { icon } from "../ui/icons.js";
 import { esc, safeHref } from "./html.js";
 import { layout, publisher, SITE_ORIGIN } from "./layout.js";
+import type { SitePage } from "./layout.js";
 import { severityChip } from "./report.js";
 import { AUDIT_LABEL, auditOf, REQUIREMENTS, rulePath } from "./rule-info.js";
 
@@ -86,12 +87,12 @@ const facet = (
     )
     .join("")}</div>`;
 
-export const rulesPage = (): string => {
+export const rulesView = (): SitePage => {
   const groups = [...byCategory()];
 
   const description = `The ${ALL_RULES.length} rules ${PRODUCT_NAME} reports for search engines and AI answer engines: what each one finds, its severity and what it recommends.`;
 
-  return layout({
+  return {
     path: "/rules",
     title: `The rules of ${PRODUCT_NAME} | ${MAKER}`,
     description,
@@ -155,5 +156,7 @@ ${rules.map(ruleHtml).join("\n")}
 <p class="rules-empty" hidden>No rule matches. Clear the filter, or try fewer words.</p>
 </div>
 </div>`,
-  });
+  };
 };
+
+export const rulesPage = (): string => layout(rulesView());

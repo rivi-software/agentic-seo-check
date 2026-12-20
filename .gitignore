@@ -4,12 +4,18 @@ coverage/
 *.log
 .DS_Store
 .seo-reports/
-# hosted/mcp/ and hosted/site/: cf's builds, types and local state, and Wrangler's, which cf builds
-# with.
-.cloudflare/
+# Wrangler's local state, under `wrangler types`, the tests and the bundle check.
 .wrangler/
-# hosted/: the website's static assets, which scripts/assets.ts writes before each build.
+# hosted/: the website's static assets, which scripts/assets.ts writes before each build, and the
+# Workers' runtime types (scripts/types.ts).
 hosted/.generated/
-# hosted/: local secrets (Dodo Payments test keys), which scripts/cf.ts passes to `dev`. .dev.vars is
-# committed.
+# hosted/site/: the Next.js and OpenNext builds, and the fixed files the build writes into public/.
+hosted/site/.next/
+hosted/site/.open-next/
+hosted/site/public/
+hosted/site/next-env.d.ts
+# hosted/: Alchemy's local state and data (`alchemy dev`).
+.alchemy/
+# hosted/: local secrets (Dodo Payments test keys), which scripts/dev.ts passes to `alchemy dev`.
+# .dev.vars is committed.
 hosted/.dev.secrets

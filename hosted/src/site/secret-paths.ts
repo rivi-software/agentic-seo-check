@@ -1,7 +1,7 @@
 /**
  * The website's paths whose address holds a secret or a result (a share link's result, a shared
  * report's id, a waitlist link's secret, issue #232), and the name an error's route and an analytics
- * event give each in its place. worker.ts and the pages' script (analytics-script.ts) both read it,
+ * event give each in its place. handler.ts and the pages' script (analytics-script.ts) both read it,
  * so a new kind of secret link is one line here.
  */
 export const SECRET_PATHS = [

@@ -31,7 +31,7 @@ export interface StateEnv<T> {
   /**
    * "eu" in both configurations. "none" asks for the object without a jurisdiction, for workerd run
    * locally, which has none ("Jurisdiction restrictions are not implemented in workerd"): .dev.vars
-   * sets it for `hosted:dev`, `site:dev` and the workerd tests. Any other value, or none at all,
+   * sets it for `hosted:dev` and the workerd tests. Any other value, or none at all,
    * keeps the object in the EU, so that a mistake in a configuration cannot move it out.
    */
   STATE_JURISDICTION?: string;
@@ -42,7 +42,7 @@ export interface StateEnv<T> {
  * its data in the EU, and a Worker anywhere may still call it. While a day's key exists, the codes
  * of that day's sites are pseudonymous personal data, and RIVI's privacy policy keeps data in the
  * EU where it can. Both Workers ask for the object here, and deploy together from the same commit
- * (`pnpm run hosted:deploy-all`), so the website never counts in another object than the MCP server.
+ * (`pnpm run hosted:deploy`), so the website never counts in another object than the MCP server.
  */
 export const globalState = <T>(env: StateEnv<T>): T =>
   (env.STATE_JURISDICTION === "none"
@@ -58,9 +58,9 @@ export const globalState = <T>(env: StateEnv<T>): T =>
  * Cron Trigger refreshes. One object, named "global" in the EU jurisdiction (`globalState`), holds
  * them.
  *
- * The website's Worker binds this class too (site/cloudflare.config.ts), so its form counts in the
- * same day, but the object runs the code the MCP server last deployed. `hosted:deploy-all` deploys
- * the MCP server first and the website seconds later, so in between the website's previous code
+ * The website's Worker binds this class too (workers.config.ts), so its form counts in the
+ * same day, but the object runs the code the MCP server last deployed. A deploy (alchemy.run.ts)
+ * puts the MCP server live first and the website after it, since the website binds its class, so in between the website's previous code
  * calls this one: keep the methods additive.
  */
 export class HostedState extends DurableObject<Env> {

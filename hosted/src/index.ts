@@ -1,9 +1,10 @@
 /**
  * The hosted MCP server of Agentic SEO Check (issue #35): a stateless Worker that answers MCP over
  * Streamable HTTP at /mcp with the hosted tools of `createMcpServer`, and serves the pages that say
- * how to use it and what its requests are. The project's website is a Worker of its own
- * (src/site/worker.ts), so it deploys apart from the server. Both answer on one hostname (issue
- * #168): this Worker's routes there are its own paths only (mcp/cloudflare.config.ts), and the
+ * how to use it and what its requests are. The project's website is a Worker of its own, a Next.js
+ * app (hosted/site/), so it deploys apart from the server. Its cron trigger runs the website's daily
+ * task too, which a Next.js Worker has no handler for. Both answer on one hostname (issue
+ * #168): this Worker's routes there are its own paths only (workers.config.ts), and the
  * files its pages load come from the website. The premium server (issue #229) is this Worker too,
  * on its own hostname: src/premium/ has it, and `premiumRequest` sends it its requests.
  */
@@ -48,6 +49,7 @@ import { labRunner } from "./psi.js";
 import { refusalOf } from "./refused-requests.js";
 import { keepReport } from "./shared-reports.js";
 import { DIRECTORY_PATH, directoryResponse, signingKeys } from "./signing.js";
+import { purgeExpired } from "./site/waitlist.js";
 import { productHuntUpvotes } from "./ui/product-hunt.js";
 
 export { CrawlWorkflow } from "./crawls.js";
@@ -394,6 +396,22 @@ const errorRoute = (request: Request): ErrorRoute => {
   return `server:${KNOWN_PATHS.has(pathname) ? pathname : "other"}`;
 };
 
+/**
+ * The website's daily task (issue #232), which this Worker's cron runs: the website's Worker, which
+ * Next.js builds, has no cron handler. Deletes the waitlist's unconfirmed addresses whose link has
+ * run out, whether or not anyone signed up since.
+ */
+const purgeWaitlist = async (
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">
+): Promise<void> => {
+  try {
+    await purgeExpired(env.WAITLIST);
+  } catch (error) {
+    await reportError(env, ctx, error, "website:cron", { handled: false });
+  }
+};
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     try {
@@ -419,6 +437,8 @@ export default {
   },
 
   async scheduled(_controller, env, ctx): Promise<void> {
+    ctx.waitUntil(purgeWaitlist(env, ctx));
+
     try {
       await refreshOpenAiRanges(env);
     } catch (error) {
