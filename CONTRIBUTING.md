@@ -105,7 +105,7 @@ depot ci logs <run-id> --job <checks|node|verify>
 depot ci retry <run-id> --failed
 ```
 
-The hosted Workers deploy from Depot CI: the `deploy` job of `.depot/workflows/ci.yml` runs Alchemy after each push to `main` whose checks pass ([hosted/README.md](hosted/README.md#deploys)). `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
+The hosted Workers deploy from Depot CI: the `deploy` job of `.depot/workflows/ci.yml` runs Alchemy after each push to `main` whose checks pass, and [`.depot/workflows/preview.yml`](.depot/workflows/preview.yml) gives each pull request from a branch here a plan of what it changes in production and a preview of its own, destroyed when it closes ([hosted/README.md](hosted/README.md#previews)). No preview check is required. `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
 - `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.
@@ -116,7 +116,7 @@ GitHub's `workflows` permission keeps a token without it from changing `.github/
 ### Pull requests from forks
 
 - **CI.** Depot CI runs nothing for a pull request from a fork ([its compatibility notes](https://depot.dev/docs/ci/compatibility#pull-request-workflows-triggered-from-forks)). A fork's pull request gets no `CI / verify`, so it cannot merge. Once you have read it, push its commits unchanged to a branch here, `fork/<number>`, open the pull request from that branch, and close the original with a link. The contributor stays the author of their commits and becomes co-author of the squash commit. [`.claude/skills/recreate-fork-pr/SKILL.md`](.claude/skills/recreate-fork-pr/SKILL.md) has the steps and the commands, for you or an agent.
-- **Read it first.** On a branch here, the code runs in CI as this repository's code, `.depot/workflows/` included. CI holds no secret, but it shares Depot Cache with the runs on `main`, so nothing should run that nobody has read. Step 2 of the skill lists the files to read hardest.
+- **Read it first.** On a branch here, the code runs in CI as this repository's code, `.depot/workflows/` included. CI's checks hold no secret, but they share Depot Cache with the runs on `main`, so nothing should run that nobody has read. The preview's jobs hold the Cloudflare deploy token and skip a `fork/` branch only because `.depot/workflows/preview.yml` says so: a change to `.depot/workflows/` can take the token. Step 2 of the skill lists the files to read hardest.
 - **Secrets.** No workflow runs a fork's code with secrets.
 - **Small fixes.** When a pull request lacks only a changeset or a Conventional Commits title, push the changeset to the branch or edit the title yourself. Don't send the contributor round again.
 

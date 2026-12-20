@@ -1,0 +1,140 @@
+name: Preview
+
+# The hosted server and the website for a pull request, with Alchemy (hosted/alchemy.run.ts): what
+# merging it would change in production (`alchemy plan --stage prod`, in the check's summary), and
+# both Workers deployed in a stage of the pull request's own, `pr-<number>`, on workers.dev, with
+# data of their own (hosted/scripts/preview.ts). A comment on the pull request gives the addresses;
+# the stage is destroyed when the pull request closes. Production deploys from the deploy job of
+# ci.yml only.
+#
+# These jobs hold the deploy's API token, which can change production too, so they run only for a
+# pull request from a branch of this repository, opened by someone with write access: Depot CI runs
+# nothing for a fork, a fork's pull request recreated here (`fork/<number>`, CONTRIBUTING.md) is left
+# out, and so are Dependabot's, since they run a new dependency's code. No check here is required, so
+# a preview that fails never blocks a merge.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+# One run per pull request at a time, in order: a deploy or a destroy is never cancelled half way,
+# and the destroy after a close waits for a deploy still running.
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # What a deploy of this pull request's code to production would change: a replace or a delete of
+  # a protected resource fails here, before the merge, rather than in the deploy after it.
+  plan:
+    name: Production plan
+    if: github.event.action != 'closed' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.head_ref, 'fork/')
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # No pnpm cache: every branch shares it, and this job holds the deploy's token.
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Plan
+        run: |
+          pnpm run --silent hosted:plan --no-input 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+          {
+            echo "### What merging this changes in production"
+            echo
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/plan.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          CI: "true"
+          NO_COLOR: "1"
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  deploy:
+    name: Deploy the preview
+    if: github.event.action != 'closed' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.head_ref, 'fork/')
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy
+        run: pnpm run hosted:preview deploy "$PR_NUMBER"
+        env:
+          CI: "true"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Destroys the stage from main's code: Alchemy deletes what the stage's state names and never
+  # runs the stack's program, so the pull request's code, which may no longer merge, is not needed.
+  destroy:
+    name: Destroy the preview
+    if: github.event.action == 'closed' && github.event.pull_request.user.login != 'dependabot[bot]' && !startsWith(github.head_ref, 'fork/')
+    runs-on: depot-ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Destroy
+        run: pnpm run hosted:preview destroy "$PR_NUMBER"
+        env:
+          CI: "true"
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

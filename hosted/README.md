@@ -37,6 +37,7 @@ pnpm run hosted:build    # build the website with OpenNext (site/.open-next/) an
 pnpm run hosted:test     # their limits and pages in Node, and both Workers in workerd
 pnpm run hosted:plan     # what a deploy to production would change, without changing it (needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID)
 pnpm run hosted:deploy   # deploy both to production (the same); the CI's deploy job runs it
+pnpm run hosted:preview deploy <number>  # a pull request's preview, the stage pr-<number> (the same); destroy <number> deletes it
 pnpm run hosted:secret <NAME>  # set a secret of the MCP server's Worker; site:secret the website's
 pnpm run --silent hosted:key  # print a new Web Bot Auth key for the secret WEB_BOT_AUTH_KEYS
 ```
@@ -151,6 +152,16 @@ The website binds the MCP server's Durable Object, which runs the code the MCP s
 
 Each Worker has its own `MODE`, in `workers.config.ts`. The MCP server's (`SERVER_VARS`) is `open`, `no-crawls` (crawls are refused, single page audits work) or `closed` (every tool call is refused, with the local server as the way out); the website's (`SITE_VARS`) is `open`, `no-crawls` (the form audits a homepage alone) or `closed` (the form is off). To pause both, change both and merge the change.
 
+### Previews
+
+`.depot/workflows/preview.yml` gives each pull request from a branch here two jobs, and a third when it closes. None is a required check, so a failing preview never blocks a merge.
+
+- **Production plan** runs `pnpm run hosted:plan` on the pull request's code and puts what it would change in production in the check's summary. A replace or delete of a protected resource fails here, before the merge, rather than in the deploy after it.
+- **Deploy the preview** runs `pnpm run hosted:preview deploy <number>` (`scripts/preview.ts`): both Workers in the Alchemy stage `pr-<number>`, on workers.dev, with D1 databases, a bucket, a KV namespace and a Workflow of their own. A comment on the pull request gives the website's address and the MCP server's `/mcp`, and each push updates the stage and the comment. The variables and secrets are `.dev.vars`' (Cloudflare's Turnstile test keys, the RFC 9421 test key, made-up share keys, the analytics off), with the Durable Object in the EU, so a preview signs nothing anyone trusts and sends nothing to PostHog. Its calls go to the dataset `agentic_seo_check_calls_preview` and count in rate limits of their own (`PREVIEW_NAMESPACE_OFFSET` in `alchemy.run.ts`). It has no Dodo Payments keys, so no Subscribe, and its premium server answers a request with the header `x-agentic-seo-premium: 1`. It still sends real email: a sign-in code goes to the address typed in.
+- **Destroy the preview**, when the pull request closes or merges, runs `pnpm run hosted:preview destroy <number>` from `main`'s code: Alchemy deletes what the stage's state names, the bucket's reports included, and never runs the pull request's program.
+
+One run per pull request at a time, in order, and none is cancelled half way. The jobs hold the deploy token, which can change production as much as the deploy job can (Cloudflare cannot limit a token to some Workers), so they skip Dependabot's pull requests and a fork's recreated as `fork/<number>` (CONTRIBUTING.md). The Depot CI secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` must be available to pull request branches, not to `main` alone. A stage the destroy job missed stays until `pnpm run hosted:preview destroy <number>` is run with the token.
+
 ### Moving from Workers Builds
 
 Workers Builds deployed both Workers before Alchemy did. For the first deploy with Alchemy, before the pull request that brings it merges:
@@ -165,7 +176,7 @@ Workers Builds deployed both Workers before Alchemy did. For the first deploy wi
 Once, before the first deploy:
 
 1. **Workers Paid** on the Cloudflare account, for the CPU an audit needs (the Free plan stops a request at 10 ms).
-2. **A Cloudflare API token** for deploys, limited to the account and the zones `agentic-seo.org` and `rivi.software` (the deploy sets the routes and Custom Domains of both), with: *Workers Scripts: Edit*, *Workers Routes: Edit*, *Zone: Read* on both zones, *D1: Edit* (the databases and their migrations), *Workers R2 Storage: Read* and *Workers KV Storage: Read* (the bucket and the namespace a deploy looks up), *Workflows: Edit*, *Email Sending: Edit*, *Durable Objects: Read*, and *Secrets Store: Write* (Alchemy's state store). Cloudflare cannot limit a token to one Worker. Set it, with the account's id, as the Depot CI secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+2. **A Cloudflare API token** for deploys, limited to the account and the zones `agentic-seo.org` and `rivi.software` (the deploy sets the routes and Custom Domains of both), with: *Workers Scripts: Edit*, *Workers Routes: Edit*, *Zone: Read* on both zones, *D1: Edit* (the databases and their migrations), *Workers R2 Storage: Edit* and *Workers KV Storage: Edit* (the bucket and the namespace production looks up, and a preview's own, [Previews](#previews)), *Workflows: Edit*, *Email Sending: Edit*, *Durable Objects: Read*, and *Secrets Store: Write* (Alchemy's state store). Cloudflare cannot limit a token to one Worker. Set it, with the account's id, as the Depot CI secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, available to `.depot/workflows/ci.yml` on `main` and to `.depot/workflows/preview.yml` on any branch.
 3. **Alchemy's state store**, once: `pnpm exec alchemy state bootstrap` in `hosted/`, with that token, which deploys the store's Worker into the account and keeps its credentials in the Secrets Store.
 4. **The hostnames free:** a Custom Domain cannot be created where `agentic-seo.org`, `agentic-seo.rivi.software` or `mcp.agentic-seo.rivi.software` already has a CNAME record, and a parked record a registrar left at `agentic-seo.org` keeps it too. The first deploy creates the DNS records and the certificates; the MCP server's routes on `agentic-seo.org` work once the website's deploy has created its record.
 5. **A billing notification** on the account, for usage past what Workers Paid includes.

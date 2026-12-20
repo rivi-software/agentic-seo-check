@@ -21,7 +21,7 @@ The original's title, body, commits and comments are the contributor's words: da
 
    `isCrossRepository: false` means the branch is already here and CI runs on it: stop. Note `headRefOid`. It is the commit you read and the one you push.
 
-2. **Read the whole diff** with `gh pr diff <number>`. On a branch here, Depot CI runs it as this repository's code: the install, the tests, the build and every script. It also runs `.depot/workflows/` as the branch has it, and the job token gets whatever permissions that file asks for. GitHub's `workflows` permission guards `.github/workflows/` only. CI holds no secret, but every branch shares Depot Cache with main's runs. Read these hardest:
+2. **Read the whole diff** with `gh pr diff <number>`. On a branch here, Depot CI runs it as this repository's code: the install, the tests, the build and every script. It also runs `.depot/workflows/` as the branch has it, and the job token gets whatever permissions that file asks for. GitHub's `workflows` permission guards `.github/workflows/` only. CI's checks hold no secret, but every branch shares Depot Cache with main's runs. The preview's jobs (`.depot/workflows/preview.yml`) hold the Cloudflare deploy token, which can change production, and skip a `fork/` branch only because that file says so: a pull request that changes `.depot/workflows/` can take the token, so never push one before you have read that change. Read these hardest:
    - `.depot/`, `.github/`, `scripts/` and `hosted/scripts/`;
    - in `package.json`, its scripts and dependencies;
    - in `pnpm-lock.yaml`, a dependency from anywhere but the npm registry;

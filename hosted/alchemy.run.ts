@@ -8,12 +8,15 @@
  *   pnpm run hosted:deploy   alchemy deploy --stage prod, from Depot CI on each push to main
  *   pnpm run hosted:plan     what a deploy would change, without changing it
  *   pnpm run hosted:dev      both Workers locally, in workerd, with local data
+ *   pnpm run hosted:preview  a pull request's own stage, `pr-<number>`, from Depot CI
  *
  * Production is the stage `prod` only: it alone names the live resources, so no other stage can
  * adopt them, and every resource that holds data is protected, so a plan that would replace or
  * delete one fails. The bucket and the KV namespace are looked up, never managed: a deploy binds
  * them and leaves their lifecycle rules and settings as they are. Any other stage, `alchemy dev`'s
- * included, makes resources of its own.
+ * and a pull request's preview included, makes resources of its own, answers on workers.dev rather
+ * than a hostname, writes a dataset and counts rate limits apart from production's, and can be
+ * destroyed whole.
  */
 import { fileURLToPath } from "node:url";
 
@@ -53,6 +56,12 @@ import type { RateLimitSpec } from "./workers.config.ts";
 /** The only stage that deploys to agentic-seo.org. */
 const PRODUCTION = "prod";
 
+/**
+ * Added to each rate limit's namespace id outside production, so a preview's calls never count
+ * against the live limits (a namespace's counters are the account's, whichever Worker binds it).
+ */
+const PREVIEW_NAMESPACE_OFFSET = 10_000;
+
 const path = (relative: string): string =>
   fileURLToPath(new URL(relative, import.meta.url));
 
@@ -65,8 +74,6 @@ const runtime = {
     date: RUNTIME.compatibilityDate,
     flags: RUNTIME.compatibilityFlags,
   },
-  // No workers.dev address and no preview URLs: the Workers answer on their hostnames only.
-  workersDev: false,
   limits: { cpuMs: RUNTIME.cpuMs },
   // Smart Placement runs the fetch handler where its requests finish fastest rather than beside the
   // caller: the Durable Object, D1 databases and R2 bucket are all in the EU. It moves no RPC,
@@ -141,12 +148,17 @@ const localSecrets = Effect.fn(function* localSecrets<Name extends string>(
 });
 
 /** A Worker's rate limits, which Cloudflare binds by namespace: there is nothing to create. */
-const rateLimits = (limits: Record<string, RateLimitSpec>) =>
+const rateLimits = (
+  limits: Record<string, RateLimitSpec>,
+  production: boolean
+) =>
   Object.fromEntries(
     Object.entries(limits).map(([name, { namespaceId, limit }]) => [
       name,
       Cloudflare.RateLimit(name, {
-        namespaceId,
+        namespaceId: production
+          ? namespaceId
+          : String(Number(namespaceId) + PREVIEW_NAMESPACE_OFFSET),
         simple: { limit, period: RATE_LIMIT_PERIOD },
       }),
     ])
@@ -185,6 +197,11 @@ export default Alchemy.Stack(
     /** Keeps production's data: a plan that would replace or delete the resource fails. */
     const keep = Alchemy.RemovalPolicy.protect(production);
 
+    // Production answers on its hostnames only, with no workers.dev address and no preview URLs;
+    // any other stage has no hostname, so a preview answers on workers.dev, the address its pull
+    // request's comment gives (scripts/preview.ts).
+    const workersDev = !production;
+
     // The resources that hold data (workers.config.ts). The databases are managed, so each deploy
     // applies their migrations before a Worker that binds them deploys; the first deploy of the
     // live ones adopts them by name and takes over the history Wrangler kept. The bucket and the
@@ -202,10 +219,12 @@ export default Alchemy.Stack(
       migrations: path(RESOURCES.WAITLIST.migrations),
     }).pipe(keep);
 
+    // Outside production the bucket's reports are a preview's, so destroying the stage empties it.
     const SHARED_REPORTS = production
       ? Cloudflare.R2.Bucket.lookup(RESOURCES.SHARED_REPORTS)
       : yield* Cloudflare.R2.Bucket("SharedReports", {
           jurisdiction: RESOURCES.SHARED_REPORTS.jurisdiction,
+          forceDestroy: true,
         });
 
     const OAUTH_KV = production
@@ -213,9 +232,12 @@ export default Alchemy.Stack(
       : yield* Cloudflare.KV.Namespace("OAuthKv");
 
     const shared = {
-      ...rateLimits(RATE_LIMITS),
+      ...rateLimits(RATE_LIMITS, production),
+      // A preview writes a dataset of its own, so its calls stay out of production's numbers.
       CALLS: Cloudflare.AnalyticsEngine.Dataset("CALLS", {
-        dataset: RESOURCES.CALLS.dataset,
+        dataset: production
+          ? RESOURCES.CALLS.dataset
+          : `${RESOURCES.CALLS.dataset}_preview`,
       }),
       SHARED_REPORTS,
       ACCOUNTS,
@@ -249,6 +271,7 @@ export default Alchemy.Stack(
       name: named(SERVER_NAME),
       main: path("src/index.ts"),
       ...runtime,
+      workersDev,
       // The premium server and the former hostnames (workers.config.ts), and the server's own paths
       // on agentic-seo.org, where the website has the custom domain (issue #168).
       domain: production
@@ -308,6 +331,7 @@ export default Alchemy.Stack(
       name: named(SITE_NAME),
       rootDir: path("site"),
       ...runtime,
+      workersDev,
       domain: production
         ? { name: SITE_DOMAINS[0] ?? "", aliases: SITE_DOMAINS.slice(1) }
         : undefined,
@@ -321,7 +345,7 @@ export default Alchemy.Stack(
         ...(yield* variables(SITE_VARS, production)),
         ...(yield* localSecrets(SITE_SECRETS, production)),
         ...shared,
-        ...rateLimits(SITE_RATE_LIMITS),
+        ...rateLimits(SITE_RATE_LIMITS, production),
         WAITLIST,
         // The MCP server's Durable Object, so the form's requests count in the same day. It runs
         // the code the MCP server last deployed, which deploys first: keep its methods additive
