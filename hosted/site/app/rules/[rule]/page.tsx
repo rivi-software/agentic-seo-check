@@ -11,8 +11,9 @@ interface Props {
 }
 
 const ruleOf = async ({ params }: Props) => {
+  // Next.js decodes the param already: a second decode throws on `/rules/%25`.
   const { rule: id } = await params;
-  const rule = findRule(decodeURIComponent(id));
+  const rule = findRule(id);
 
   if (!rule) {
     notFound();

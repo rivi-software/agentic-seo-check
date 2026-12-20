@@ -9,24 +9,14 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 const hosted = fileURLToPath(new URL("../", import.meta.url));
 const SECRETS_FILE = new URL("../.dev.secrets", import.meta.url);
 
-/** The `KEY=value` lines of .dev.secrets. */
-const localSecrets = (): Record<string, string> =>
-  existsSync(SECRETS_FILE)
-    ? Object.fromEntries(
-        readFileSync(SECRETS_FILE, "utf-8")
-          .split("\n")
-          .map((raw) => raw.trim())
-          .filter((line) => !line.startsWith("#") && line.indexOf("=") > 0)
-          .map((line) => [
-            line.slice(0, line.indexOf("=")),
-            line.slice(line.indexOf("=") + 1),
-          ])
-      )
-    : {};
+/** The `KEY=value` lines of .dev.secrets, read as Node reads a .env file: quotes, `export` and all. */
+const localSecrets = (): NodeJS.Dict<string> =>
+  existsSync(SECRETS_FILE) ? parseEnv(readFileSync(SECRETS_FILE, "utf-8")) : {};
 
 // pnpm puts node_modules/.bin on the PATH of the scripts it runs.
 const { status, error } = spawnSync(

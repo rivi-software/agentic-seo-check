@@ -104,7 +104,7 @@ jobs:
         run: pnpm run check:package
 
   # Deploys the hosted server and the website with Alchemy (hosted/alchemy.run.ts) after a push to
-  # main whose checks all passed: the MCP server's Worker, then the databases' new migrations, then
+  # main whose checks all passed: the databases' new migrations, then the MCP server's Worker, then
   # the website's Worker, which binds the server's Durable Object. It replaces Workers Builds. It
   # holds the deploy's API token and nothing else: the Workers' secrets are set on each Worker apart
   # (hosted/README.md, "Deploys"). One deploy at a time, in the order of the pushes; none is

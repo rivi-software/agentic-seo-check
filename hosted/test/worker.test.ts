@@ -1457,6 +1457,29 @@ describe("the hosted Worker in workerd", () => {
       expect(mcp.status).toBe(405);
     });
 
+    it("gives its React pages their Content-Security-Policy with a trailing slash too, and a 404 to a rule that does not decode", async () => {
+      const answers = await Promise.all(
+        ["/rules/", "/rules/title.missing/", "/rules/%25"].map(async (path) => {
+          const res = await website.fetch(`${SITE}${path}`);
+          await res.arrayBuffer();
+
+          return [
+            path,
+            res.status,
+            /'nonce-[^']+'/u.test(
+              res.headers.get("content-security-policy") ?? ""
+            ),
+          ];
+        })
+      );
+
+      expect(answers).toStrictEqual([
+        ["/rules/", 200, true],
+        ["/rules/title.missing/", 200, true],
+        ["/rules/%25", 404, true],
+      ]);
+    });
+
     it("has browsers ask for its React pages anew on every visit, each with a nonce of its own", async () => {
       const pages = await Promise.all(
         ["/", "/rules"].flatMap((path) =>

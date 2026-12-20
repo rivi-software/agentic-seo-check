@@ -17,8 +17,11 @@ import type { NextRequest } from "next/server";
 import { FORMER_SITE_HOST, movedToOrigin } from "../src/moved.js";
 import { pageSecurity } from "../src/site/security.js";
 
-/** The paths React renders (app/): the homepage, the rules and a rule's page. */
-const PAGE = /^\/(?:rules(?:\/[^/]+)?)?$/u;
+/**
+ * The paths React renders (app/): the homepage, the rules and a rule's page, with a trailing slash
+ * too, since Next.js serves those pages there (skipTrailingSlashRedirect in next.config.ts).
+ */
+const PAGE = /^\/(?:rules(?:\/[^/]+)?\/?)?$/u;
 
 export const middleware = (request: NextRequest): Response => {
   if (request.nextUrl.hostname === FORMER_SITE_HOST) {
