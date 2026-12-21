@@ -32,6 +32,14 @@ updates:
       # API that Node 22 lacks; its next major comes with raising that floor.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # @alchemy.run/frontend-frameworks pins the exact OpenNext its Next.js build runs, and
+      # hosted/test/configs.test.ts holds ours equal to it, so OpenNext moves with an Alchemy bump,
+      # and Next.js's minor with OpenNext: Next.js 16.5 needs OpenNext 1.21, which Alchemy's
+      # 2.0.0-beta.88 does not take yet.
+      - dependency-name: "@opennextjs/cloudflare"
+      - dependency-name: "next"
+        update-types:
+          ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       development:
         dependency-type: development
