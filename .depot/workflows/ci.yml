@@ -108,7 +108,7 @@ jobs:
   # the website's Worker, which binds the server's Durable Object. It replaces Workers Builds. It
   # holds the deploy's API token and nothing else: the Workers' secrets are set on each Worker apart
   # (hosted/README.md, "Deploys"). One deploy at a time, in the order of the pushes; none is
-  # cancelled half way.
+  # cancelled half way. A pull request's plan and preview are in preview.yml.
   deploy:
     name: Deploy the hosted server and the website
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

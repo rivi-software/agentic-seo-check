@@ -58,6 +58,7 @@
     "hosted:verify": "pnpm run hosted:check && pnpm run hosted:build && pnpm run hosted:test",
     "hosted:plan": "cd hosted && alchemy plan --stage prod",
     "hosted:deploy": "cd hosted && alchemy deploy --stage prod --yes",
+    "hosted:preview": "node hosted/scripts/preview.ts",
     "hosted:secret": "wrangler secret put --name agentic-seo-check-mcp",
     "site:secret": "wrangler secret put --name agentic-seo-check-site",
     "hosted:key": "node hosted/scripts/web-bot-auth-key.ts",
