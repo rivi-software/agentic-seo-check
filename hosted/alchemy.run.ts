@@ -56,11 +56,32 @@ import type { RateLimitSpec } from "./workers.config.ts";
 /** The only stage that deploys to agentic-seo.org. */
 const PRODUCTION = "prod";
 
+/** The Email Service binding, which a preview leaves out. */
+interface Mail {
+  EMAIL?: ReturnType<typeof Cloudflare.Email.SendEmail>;
+}
+
+/** A pull request's preview stage, `pr-<number>` (scripts/preview.ts). */
+const PREVIEW_STAGE = /^pr-(?<number>\d+)$/u;
+
 /**
- * Added to each rate limit's namespace id outside production, so a preview's calls never count
- * against the live limits (a namespace's counters are the account's, whichever Worker binds it).
+ * Added to each rate limit's namespace id outside production, times one more than the pull
+ * request's number in a preview, so neither a preview nor a local run counts against the live
+ * limits or another preview's (a namespace's counters are the account's, whichever Worker binds
+ * it). The ids in workers.config.ts lie within one offset of each other, so no two stages meet.
  */
 const PREVIEW_NAMESPACE_OFFSET = 10_000;
+
+/** The number a stage's rate limit namespaces are offset by: none in production. */
+const namespaceOffset = (stage: string): number => {
+  if (stage === PRODUCTION) {
+    return 0;
+  }
+
+  const pullRequest = PREVIEW_STAGE.exec(stage)?.groups?.number;
+
+  return PREVIEW_NAMESPACE_OFFSET * (1 + Number(pullRequest ?? 0));
+};
 
 const path = (relative: string): string =>
   fileURLToPath(new URL(relative, import.meta.url));
@@ -148,17 +169,12 @@ const localSecrets = Effect.fn(function* localSecrets<Name extends string>(
 });
 
 /** A Worker's rate limits, which Cloudflare binds by namespace: there is nothing to create. */
-const rateLimits = (
-  limits: Record<string, RateLimitSpec>,
-  production: boolean
-) =>
+const rateLimits = (limits: Record<string, RateLimitSpec>, offset: number) =>
   Object.fromEntries(
     Object.entries(limits).map(([name, { namespaceId, limit }]) => [
       name,
       Cloudflare.RateLimit(name, {
-        namespaceId: production
-          ? namespaceId
-          : String(Number(namespaceId) + PREVIEW_NAMESPACE_OFFSET),
+        namespaceId: String(Number(namespaceId) + offset),
         simple: { limit, period: RATE_LIMIT_PERIOD },
       }),
     ])
@@ -202,6 +218,11 @@ export default Alchemy.Stack(
     // request's comment gives (scripts/preview.ts).
     const workersDev = !production;
 
+    // A preview is public on workers.dev, and its Turnstile test key passes every check, so it
+    // binds no Email Service: the sign-in and the waitlist stay off rather than mail any address.
+    // A local run keeps the binding, which keeps each email instead of sending it.
+    const preview = PREVIEW_STAGE.test(stage);
+
     // The resources that hold data (workers.config.ts). The databases are managed, so each deploy
     // applies their migrations before a Worker that binds them deploys; the first deploy of the
     // live ones adopts them by name and takes over the history Wrangler kept. The bucket and the
@@ -232,7 +253,7 @@ export default Alchemy.Stack(
       : yield* Cloudflare.KV.Namespace("OAuthKv");
 
     const shared = {
-      ...rateLimits(RATE_LIMITS, production),
+      ...rateLimits(RATE_LIMITS, namespaceOffset(stage)),
       // A preview writes a dataset of its own, so its calls stay out of production's numbers.
       CALLS: Cloudflare.AnalyticsEngine.Dataset("CALLS", {
         dataset: production
@@ -241,12 +262,17 @@ export default Alchemy.Stack(
       }),
       SHARED_REPORTS,
       ACCOUNTS,
-      // Cloudflare Email Service, for the sign-in codes and the waitlist's emails. Locally, each
-      // email is kept instead of sent.
-      EMAIL: Cloudflare.Email.SendEmail("EMAIL", {
-        allowedSenderAddresses: [ACCOUNTS_FROM],
-      }),
     };
+
+    // Cloudflare Email Service, for the sign-in codes and the waitlist's emails, which both Workers
+    // bind. Locally, each email is kept instead of sent; a preview binds none.
+    const mail: Mail = {};
+
+    if (!preview) {
+      mail.EMAIL = Cloudflare.Email.SendEmail("EMAIL", {
+        allowedSenderAddresses: [ACCOUNTS_FROM],
+      });
+    }
 
     // The website's fixed files (scripts/assets.ts, issue #202), which the MCP server's Worker
     // binds as ASSETS and serves itself only in a local run (src/index.ts). The website writes the
@@ -291,6 +317,7 @@ export default Alchemy.Stack(
         ...(yield* variables(SERVER_VARS, production)),
         ...(yield* localSecrets(SERVER_SECRETS, production)),
         ...shared,
+        ...mail,
         WAITLIST,
         OAUTH_KV,
         // The day's count of outgoing requests, the sites each caller audited today, and ChatGPT's
@@ -345,7 +372,8 @@ export default Alchemy.Stack(
         ...(yield* variables(SITE_VARS, production)),
         ...(yield* localSecrets(SITE_SECRETS, production)),
         ...shared,
-        ...rateLimits(SITE_RATE_LIMITS, production),
+        ...mail,
+        ...rateLimits(SITE_RATE_LIMITS, namespaceOffset(stage)),
         WAITLIST,
         // The MCP server's Durable Object, so the form's requests count in the same day. It runs
         // the code the MCP server last deployed, which deploys first: keep its methods additive

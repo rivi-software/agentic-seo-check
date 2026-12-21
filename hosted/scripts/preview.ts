@@ -9,7 +9,8 @@
  *
  * The variables and secrets are the ones a local run has (.dev.vars): Cloudflare's Turnstile test
  * keys, the RFC 9421 test key, made-up share keys and the analytics off, so a preview signs nothing
- * anyone trusts and sends nothing to PostHog. The Durable Object stays in the EU, as production's.
+ * anyone trusts and sends nothing to PostHog, and alchemy.run.ts binds no Email Service, so it mails
+ * nobody. The Durable Object stays in the EU, as production's.
  * With GITHUB_TOKEN and GITHUB_REPOSITORY set, it keeps one comment on the pull request with the
  * preview's addresses, and writes them to the job's summary.
  */
@@ -160,7 +161,7 @@ const deployed = (output: string): string => {
     `- The website: ${site ?? "not in Alchemy's output; see the job's log"}`,
     `- The MCP server: ${server ? `${server}/mcp` : "not in Alchemy's output; see the job's log"}`,
     "",
-    `Both run in the Alchemy stage \`${stage}\`, with data of their own, Cloudflare's test keys and the analytics off; the premium server answers a request with the header \`x-agentic-seo-premium: 1\`. The stage is destroyed when this pull request closes.`,
+    `Both run in the Alchemy stage \`${stage}\`, with data of their own, Cloudflare's test keys, and the analytics and email off; the premium server answers a request with the header \`x-agentic-seo-premium: 1\`. The stage is destroyed when this pull request closes.`,
   ].join("\n");
 };
 

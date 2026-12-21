@@ -105,7 +105,7 @@ depot ci logs <run-id> --job <checks|node|verify>
 depot ci retry <run-id> --failed
 ```
 
-The hosted Workers deploy from Depot CI: the `deploy` job of `.depot/workflows/ci.yml` runs Alchemy after each push to `main` whose checks pass, and [`.depot/workflows/preview.yml`](.depot/workflows/preview.yml) gives each pull request from a branch here a plan of what it changes in production and a preview of its own, destroyed when it closes ([hosted/README.md](hosted/README.md#previews)). No preview check is required. `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
+The hosted Workers deploy from Depot CI: the `deploy` job of `.depot/workflows/ci.yml` runs Alchemy after each push to `main` whose checks pass, and [`.depot/workflows/preview.yml`](.depot/workflows/preview.yml) gives each pull request from a branch here, except Dependabot's and a fork's recreated as `fork/<number>`, a plan of what it changes in production and a preview of its own, destroyed when it closes ([hosted/README.md](hosted/README.md#previews)). No preview check is required. `.github/workflows/` keeps the workflows that Depot CI cannot run as they need, each with its reason in its header:
 
 - `release.yml`: npm's trusted publishing takes the token of a GitHub-hosted runner.
 - `rivi-bot.yml`: it answers comments through a reusable workflow in `rivi-software/tools`, which runs on GitHub Actions.

@@ -53,9 +53,11 @@ jobs:
 
       - name: Plan
         # Depot CI runs a step with `bash -e` and no pipefail, so a failed plan would pass through tee.
+        # The summary is written either way, a failed plan's above all, then the step fails with it.
         run: |
           set -o pipefail
-          pnpm run --silent hosted:plan --no-input 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+          status=0
+          pnpm run --silent hosted:plan --no-input 2>&1 | tee "$RUNNER_TEMP/plan.txt" || status=$?
           {
             echo "### What merging this changes in production"
             echo
@@ -63,6 +65,7 @@ jobs:
             sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/plan.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
         env:
           CI: "true"
           NO_COLOR: "1"
