@@ -197,6 +197,24 @@ export const robotsDirectives = (
   };
 };
 
+/** Whether a robots meta tag's content, or an X-Robots-Tag value, says noindex. */
+export const isNoindex = (value: string): boolean =>
+  value
+    .toLowerCase()
+    .split(",")
+    .some((d) => ["noindex", "none"].includes(d.trim()));
+
+/**
+ * Whether the page's own `<meta name="robots">` keeps it out of every search engine, so a rule that
+ * helps a page rank has nothing to ask of it. The X-Robots-Tag header does not count: preview hosts
+ * send noindex with every page, and an audit of a preview is there to find what production needs.
+ * Nor does a tag for one engine, which leaves the page in the others.
+ */
+export const optsOutOfSearch = (page: ExtractedPage): boolean =>
+  page.answer.robotsMeta.some(
+    ({ name, content }) => name === "robots" && isNoindex(content)
+  );
+
 /**
  * What an edit does to one directive, given the user agent it is for (null for every crawler):
  * the directive to write instead (the same one keeps it), or null to drop it.

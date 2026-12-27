@@ -50,6 +50,7 @@ import { fetchThroughOptions } from "./render-fetch.js";
 import { compareRender } from "./render-rules.js";
 import { renderPage, RenderUnavailableError } from "./render.js";
 import type { SuppliedBrowser } from "./render.js";
+import { reportEntitiesOnce } from "./repeats.js";
 import {
   runPageRules,
   selectRules,
@@ -763,6 +764,16 @@ const buildSiteAudit = (
     )
   );
 
+  reportEntitiesOnce(
+    pages.map((p) => ({
+      // A directory's page has its file as `url`, and its findings the address it is served at.
+      url: p.findings[0]?.url ?? p.url,
+      depth: p.depth ?? 0,
+      audit: p,
+      hidden: hiddenOf(p),
+    }))
+  );
+
   let siteFindings = runSiteRules({
     startUrl: result.startUrl,
     source,
@@ -1169,6 +1180,22 @@ export const readStdin = async (): Promise<string> => {
 };
 
 /**
+ * The HTML of the target "-": `given`, or what is piped to the process. An empty pipe is a mistake
+ * before it (a build that wrote nothing, a curl that failed), which a score would hide.
+ */
+export const htmlOnStdin = async (given?: string): Promise<string> => {
+  const html = given ?? (await readStdin());
+
+  if (html.trim() === "") {
+    throw new ExpectedError(
+      'Nothing to audit on stdin: the target "-" reads HTML piped to the command, and none came. Check the command before the pipe, or name a URL, a directory or an .html file instead.'
+    );
+  }
+
+  return html;
+};
+
+/**
  * Auto-detect the target type: http(s) URL, directory, .html file, or "-" for stdin.
  * `crawl` forces a site crawl for URLs.
  */
@@ -1183,7 +1210,7 @@ export const auditTarget = async (
 
   switch (resolved.kind) {
     case "stdin": {
-      const html = options.stdinHtml ?? (await readStdin());
+      const html = await htmlOnStdin(options.stdinHtml);
 
       return auditHtml(
         html,

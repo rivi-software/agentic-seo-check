@@ -4,7 +4,7 @@ import path from "node:path";
 import {
   auditCrawled,
   DEFAULT_CRAWL,
-  readStdin,
+  htmlOnStdin,
   resolveTarget,
   rollupIssues,
   seoCrawlOptions,
@@ -31,6 +31,7 @@ import {
   ruleRanWith,
 } from "../recheck.js";
 import type { Baseline } from "../recheck.js";
+import { reportEntitiesOnce } from "../repeats.js";
 import { loadRobotsTxt } from "../robots.js";
 import {
   AEO_PAGE_RULES,
@@ -140,7 +141,10 @@ const unlessRefused = async <T>(pending: Promise<T>): Promise<T | null> => {
 interface EvaluatedPage {
   record: PageRecord;
   findings: Finding[];
-  /** Info findings `includeInfo: false` left out: still on the page, for the re-check. */
+  /**
+   * Info findings `includeInfo: false` left out, and those an earlier page of the site reports:
+   * still on the page, for the re-check.
+   */
   hidden: Finding[];
   counts: SeverityCounts;
   score: number;
@@ -613,6 +617,16 @@ const buildAudit = async (
 ): Promise<AeoAudit> => {
   const isSite = c.source === "crawl" || c.source === "directory";
   const pages = c.records.map((r) => evaluatePage(r, c.pageSource, options));
+
+  reportEntitiesOnce(
+    pages.map((p) => ({
+      url: p.record.url,
+      depth: p.record.depth,
+      audit: p,
+      hidden: p.hidden,
+    }))
+  );
+
   const start = pages.find((p) => p.record.depth === 0) ?? pages[0];
 
   const crawlers = c.robots
@@ -880,7 +894,7 @@ export const auditAeoTarget = async (
   const options = checkOptions(given);
 
   if (target === "-" || options.stdinHtml !== undefined) {
-    const html = options.stdinHtml ?? (await readStdin());
+    const html = await htmlOnStdin(options.stdinHtml);
 
     return auditAeoHtml(
       html,

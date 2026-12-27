@@ -15,7 +15,7 @@ import {
   replaceEdit,
   setAttributeEdit,
 } from "./fix.js";
-import { robotsDirectives } from "./indexing.js";
+import { optsOutOfSearch, robotsDirectives } from "./indexing.js";
 import { liveUrl, ORIGIN_WRITE } from "./quoted-tags.js";
 import { cap, defineRule, GOOGLE_DOCS } from "./rule.js";
 
@@ -286,7 +286,9 @@ export const canonicalRules = [
         "Add a self-referencing canonical with the absolute preferred URL (scheme, host, trailing slash) so duplicate URLs (query strings, www/non-www) consolidate to it.",
       docs: GOOGLE_DOCS.canonical,
     },
+    // A noindex page has no copies to gather under one URL.
     ({ page, response }, make) =>
+      !optsOutOfSearch(page) &&
       page.canonicals.length === 0 &&
       headerCanonicals(response, page.url).length === 0
         ? make("Page has no canonical link.", {

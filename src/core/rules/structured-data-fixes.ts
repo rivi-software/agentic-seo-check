@@ -179,7 +179,6 @@ const SKELETONS = new Map<string, string>([
   ["dateModified", ISO_DATE_SLOT],
   ["datePosted", ISO_DATE_SLOT],
   ["validThrough", DATE_TIME_SLOT],
-  ["priceValidUntil", ISO_DATE_SLOT],
   ["startDate", DATE_TIME_SLOT],
   ["endDate", DATE_TIME_SLOT],
   ["uploadDate", DATE_TIME_SLOT],

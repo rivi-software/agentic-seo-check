@@ -74,11 +74,9 @@ describe("page rules", () => {
       "structured-data.invalid-json",
       "structured-data.missing-required",
       "structured-data.invalid-date",
-      "h1.missing",
       "headings.skipped-level",
       "headings.empty",
       "content.placeholder-text",
-      "content.thin",
       "img.alt-missing",
       "img.alt-filename",
       "img.dimensions-missing",
@@ -110,6 +108,17 @@ describe("page rules", () => {
     });
     expect(audit.findings[0]?.severity).toBe("error");
     expect(audit.score).toBeLessThan(30);
+  });
+
+  it("asks the bad page for an <h1> and more text once search engines may index it", async () => {
+    const audit = await auditHtml(
+      bad.replace('content="noindex, nofollow"', 'content="nofollow"'),
+      { url: "https://www.example.com/x", source: "url" }
+    );
+
+    expect(rulesOf(audit.findings)).toStrictEqual(
+      expect.arrayContaining(["content.thin", "h1.missing"])
+    );
   });
 
   it("title.missing is an error and sets selector", async () => {

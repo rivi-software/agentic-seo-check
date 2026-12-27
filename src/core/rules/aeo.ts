@@ -20,6 +20,7 @@ import {
   stripTags,
   typedNodes,
 } from "../aeo/page.js";
+import type { TypedNode } from "../aeo/page.js";
 import { isJsonObject, isString } from "../html/structured-data.js";
 import type { JsonObject, JsonValue } from "../html/structured-data.js";
 import { collapseWhitespace } from "../html/text.js";
@@ -477,6 +478,23 @@ const organizationFix = (page: ExtractedPage): FixEdit => {
     code,
     `The organization's name, the absolute URL of its logo, and the URLs of its official profiles (LinkedIn, Wikipedia, Wikidata, social accounts). For a personal site use "@type": "Person" with the person's name.`
   );
+};
+
+/**
+ * Who sameAs is asked for, to report them once in a site's audit. One page may call a business an
+ * Organization and the next a LocalBusiness, so only a person is told apart by type. Without a
+ * name, two pages may mean two organizations.
+ */
+const whoLacks = (bare: TypedNode[]): string | undefined => {
+  const who = bare.map(({ types, node }) => {
+    const name = nameOf(node["name"]);
+
+    return (
+      name && `${types.includes("Person") ? "person" : "business"} ${name}`
+    );
+  });
+
+  return who.every(Boolean) ? who.join(", ") : undefined;
 };
 
 export const aeoRules = [
@@ -1281,6 +1299,11 @@ export const aeoRules = [
         (n) => n.topLevel && isEntity(n) && n.node["sameAs"] === undefined
       );
 
+      const entities = bare.map((n) => ({
+        type: n.types[0],
+        name: nameOf(n.node["name"]),
+      }));
+
       return bare.length
         ? make(
             `${bare[0]?.types[0] ?? "Organization"} "${nameOf(bare[0]?.node["name"]) ?? "unnamed"}" has no sameAs links.`,
@@ -1301,15 +1324,9 @@ export const aeoRules = [
                   `The URLs of ${name ?? "the entity"}'s official profiles: Wikipedia, Wikidata, LinkedIn, social accounts. List as many as exist; drop the second slot if there is only one.`
                 );
               }),
+              entity: whoLacks(bare),
               selector: 'script[type="application/ld+json"]',
-              evidence: {
-                entities: cap(
-                  bare.map((n) => ({
-                    type: n.types[0],
-                    name: nameOf(n.node["name"]),
-                  }))
-                ),
-              },
+              evidence: { entities: cap(entities) },
             }
           )
         : null;

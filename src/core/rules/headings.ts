@@ -7,6 +7,7 @@ import {
   slot,
   withContent,
 } from "./fix.js";
+import { optsOutOfSearch } from "./indexing.js";
 import { innerOf, renamed } from "./quoted-tags.js";
 import { cap, defineRule } from "./rule.js";
 
@@ -71,6 +72,13 @@ const nameHeading = (
     : addHtml(`h${h.level}`, slot(hint), write);
 };
 
+const H1_ADVICE =
+  "Add one <h1> that states the main topic of the page. It is usually the visible page heading.";
+
+/** For a page that runs scripts, whose heading may be there in the browser and not in the HTML. */
+const H1_FROM_SCRIPT =
+  "If the page does show a heading in the browser, JavaScript adds it: re-run with render enabled (--render) to confirm, then put the heading in the server HTML, since most AI crawlers do not run JavaScript.";
+
 export const headingRules = [
   defineRule(
     {
@@ -78,12 +86,14 @@ export const headingRules = [
       category: "headings",
       severity: "warning",
       description: "The page has no <h1>.",
-      recommendation:
-        "Add one <h1> that states the main topic of the page. It is usually the visible page heading.",
+      recommendation: H1_ADVICE,
     },
     ({ page }, make) =>
-      page.h1s.length === 0
+      page.h1s.length === 0 && !optsOutOfSearch(page)
         ? make("Page has no <h1> heading.", {
+            recommendation: page.resources.some((r) => r.kind === "script")
+              ? `${H1_ADVICE} ${H1_FROM_SCRIPT}`
+              : undefined,
             fix: [
               addHtml(
                 "body",

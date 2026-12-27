@@ -95,8 +95,9 @@ export interface RecheckScope {
    */
   onlyOn?: { rules: ReadonlySet<string>; urls: Iterable<string> };
   /**
-   * Findings this audit made but left out of its output (info, with `includeInfo: false`): still
-   * on the page, so never fixed, and not listed as open or new either.
+   * Findings this audit made but left out of its output (info, with `includeInfo: false`, and what
+   * a site's pages repeat, `reportEntitiesOnce`): still on the page, so never fixed, and not listed
+   * as open or new either.
    */
   hidden?: readonly Finding[];
 }

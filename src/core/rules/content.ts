@@ -5,6 +5,7 @@ import {
 } from "../html/text.js";
 import type { ExtractedPage, FixEdit, TextBlock } from "../types.js";
 import { addHtml, replaceHtml, slot } from "./fix.js";
+import { optsOutOfSearch } from "./indexing.js";
 import { bestBlock, rewriteBlock, sentences } from "./page-fixes.js";
 import { defineRule, GOOGLE_DOCS } from "./rule.js";
 
@@ -81,6 +82,23 @@ const readabilityFix = (page: ExtractedPage): FixEdit => {
       );
 };
 
+/**
+ * Pages whose job is to lead to others (a guides index, a category, a gallery), as their own
+ * structured data says. An ItemList does not count: a ranking inside an article is one too.
+ */
+const LISTING_TYPES = new Set([
+  "CollectionPage",
+  "ImageGallery",
+  "MediaGallery",
+  "SearchResultsPage",
+  "VideoGallery",
+]);
+
+const isListing = (page: ExtractedPage): boolean =>
+  page.structuredData.some((item) =>
+    item.types.some((type) => LISTING_TYPES.has(type))
+  );
+
 export const contentRules = [
   defineRule(
     {
@@ -111,12 +129,15 @@ export const contentRules = [
       category: "content",
       severity: "warning",
       description:
-        "The page has very little text (default: fewer than 300 words).",
+        "The page has very little text (default: fewer than 300 words). Pages set to noindex in their robots meta tag, and pages marked up as a listing (CollectionPage, SearchResultsPage or a gallery), are left out.",
       recommendation:
         "Add substantive, useful content, or set noindex if the page is a utility page (login, cart, thank-you). Thin pages rarely rank and can drag down site quality signals.",
     },
     ({ page, thresholds }, make) =>
-      page.wordCount > 0 && page.wordCount < thresholds.thinContentWords
+      page.wordCount > 0 &&
+      page.wordCount < thresholds.thinContentWords &&
+      !optsOutOfSearch(page) &&
+      !isListing(page)
         ? make(
             `Page has only ${page.wordCount} words of visible text (threshold ${thresholds.thinContentWords}).`,
             {
