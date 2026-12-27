@@ -129,7 +129,7 @@ export const contentRules = [
       category: "content",
       severity: "warning",
       description:
-        "The page has very little text (default: fewer than 300 words). Pages set to noindex in their robots meta tag, and listings marked up as CollectionPage, are left out.",
+        "The page has very little text (default: fewer than 300 words). Pages set to noindex in their robots meta tag, and pages marked up as a listing (CollectionPage, SearchResultsPage or a gallery), are left out.",
       recommendation:
         "Add substantive, useful content, or set noindex if the page is a utility page (login, cart, thank-you). Thin pages rarely rank and can drag down site quality signals.",
     },

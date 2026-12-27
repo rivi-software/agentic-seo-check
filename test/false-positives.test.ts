@@ -296,6 +296,21 @@ describe("an entity every page names", () => {
     expect(found(aeo.findings, RULES.aeo)).toHaveLength(2);
   });
 
+  it("is one business under two of its types, and not the person of the same name", async () => {
+    const target = await build({
+      index: organization("Widget Co"),
+      a: organization("Widget Co", { "@type": "LocalBusiness" }),
+      b: organization("Widget Co", { "@type": "Person" }),
+    });
+
+    const aeo = await auditAeoDirectory(target);
+
+    expect(found(aeo.findings, RULES.aeo)).toStrictEqual([
+      [B, undefined, undefined],
+      [HOME, 2, [A]],
+    ]);
+  });
+
   it("is not reported as fixed on the pages that stopped repeating it", async () => {
     const same = organization("Widget Co");
     const target = await build({ index: same, a: same, b: same });
