@@ -48,12 +48,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Verify runs only before a publish (issue #127); CI verifies every push to main besides. The
-      # two conditions here are the ones the steps below apply:
+      # conditions here are the ones the steps below apply:
       # - The changesets action runs the publish script only when it finds no changeset (its
       #   `hasChangesets` in src/index.ts). With one waiting, it opens or updates the "Version
       #   packages" pull request, whose own CI verifies it, and publishes nothing.
       # - `changeset publish` then skips a version npm already has. `npm view` asks the same
       #   registry: neither .npmrc nor setup-node names another.
+      # - npm lists a version minutes after it takes the publish, and answers a second publish until
+      #   then with a 409. The action tags only what npm took, so a tagged version with no changeset
+      #   waiting is released: the steps below are skipped, with a warning while npm does not list it.
       # A failed `find` stops the job before anything publishes. When npm gives no answer, the
       # version counts as unpublished, and Verify runs.
       - name: Will this run publish?
@@ -62,10 +65,22 @@ jobs:
           waiting=$(find .changeset -maxdepth 1 -name '*.md' ! -name README.md | wc -l)
           spec=$(node -p 'const { name, version } = require("./package.json"); `${name}@${version}`')
           published=$(npm view "$spec" version 2>/dev/null || true)
+          version=${spec##*@}
           publish=false
-          if [ "$waiting" -eq 0 ] && [ "$published" != "${spec##*@}" ]; then publish=true; fi
+          released=false
+          if [ "$waiting" -ne 0 ]; then
+            : # The action opens or updates the "Version packages" pull request.
+          elif git show-ref --verify --quiet "refs/tags/v$version"; then
+            released=true
+            if [ "$published" != "$version" ]; then
+              echo "::warning::v$version is tagged, but npm does not list $spec yet. If it still does not in an hour, look for it under the package's staged versions on npmjs.com."
+            fi
+          elif [ "$published" != "$version" ]; then
+            publish=true
+          fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          echo "Changesets waiting: $waiting; $spec on npm: ${published:-no}; publish: $publish"
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+          echo "Changesets waiting: $waiting; $spec on npm: ${published:-no}; released: $released; publish: $publish"
 
       - name: Verify
         if: steps.plan.outputs.publish == 'true'
@@ -77,6 +92,7 @@ jobs:
       # itself. The App's client ID is written here rather than read from a variable: it is public.
       # Minted after Verify, so the hour-long token outlasts the publish.
       - name: Mint the RIVI Bot token
+        if: steps.plan.outputs.released != 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app-token
         with:
@@ -86,6 +102,7 @@ jobs:
           permission-pull-requests: write # the "Version packages" pull request
 
       - name: Open the version pull request or publish
+        if: steps.plan.outputs.released != 'true'
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:

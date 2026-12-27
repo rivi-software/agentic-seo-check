@@ -144,7 +144,7 @@ It needs the `ANTHROPIC_REVIEW_API_KEY` secret, and for RIVI Bot's own name the 
 
 A change users notice comes with a changeset ([Making the change](#making-the-change)).
 
-On `main`, the release workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)) keeps a "Version packages" pull request open while changesets wait. It bumps `version` in `package.json`, which the CLI, the MCP server and the User-Agent read, and writes `CHANGELOG.md`. Merging it publishes the version to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, tags it `v<version>` and makes a GitHub release.
+On `main`, the release workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)) keeps a "Version packages" pull request open while changesets wait. It bumps `version` in `package.json`, which the CLI, the MCP server and the User-Agent read, and writes `CHANGELOG.md`. Merging it publishes the version to npm through [trusted publishing](https://docs.npmjs.com/trusted-publishers) with provenance, tags it `v<version>` and makes a GitHub release. npm can take a few minutes to list the new version; a push to `main` in that time sees the tag and does not publish it again.
 
 RIVI Bot opens and updates that pull request, and writes the tag and the GitHub release, with a token the workflow mints from the RIVI Bot App's private key (`AUTOMATION_APP_PRIVATE_KEY`). The App needs **Contents: write** and **Pull requests: write** here. Because the App pushes the commits, CI starts on the pull request by itself.
 
