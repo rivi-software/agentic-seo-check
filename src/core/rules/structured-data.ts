@@ -1,4 +1,4 @@
-import { isHomePage } from "../aeo/page.js";
+import { isEntityType, isHomePage, nameOf } from "../aeo/page.js";
 import { isJsonObject, isString, typesOf } from "../html/structured-data.js";
 import type { JsonObject, JsonValue } from "../html/structured-data.js";
 import type {
@@ -54,7 +54,9 @@ export const SCHEMA_SPECS: Record<string, SchemaSpec> = {
   },
   Offer: {
     required: ["price", "priceCurrency"],
-    recommended: ["availability", "url", "priceValidUntil"],
+    // Google also recommends priceValidUntil, "if applicable": most prices have no end date, a page
+    // cannot say so, and a date made up to fill it hides the result once it passes.
+    recommended: ["availability", "url"],
     docs: `${G}product`,
   },
   AggregateOffer: {
@@ -234,6 +236,8 @@ interface Issue {
   type: string;
   missing: string[];
   path: string;
+  /** The object's name, when it has one. */
+  name?: string | null;
 }
 
 /** What one structured-data item lacks or gets wrong, against the specs above. */
@@ -316,7 +320,12 @@ export const validateItem = (item: StructuredDataItem): ItemValidation => {
       }
 
       if (missing.recommended.length) {
-        recommended.push({ type, missing: missing.recommended, path });
+        recommended.push({
+          type,
+          missing: missing.recommended,
+          path,
+          name: nameOf(node["name"]),
+        });
       }
     }
   };
@@ -615,6 +624,12 @@ const issueKey = (
   return `${iss.type} ${iss.path} ${isString(name) ? name : ""}`;
 };
 
+/** Who a finding is about and what they lack, or undefined for a type each page has its own of. */
+const entityOf = (iss: Issue): string | undefined =>
+  iss.name && isEntityType(iss.type)
+    ? `${iss.type} ${iss.name} ${iss.missing.join(",")}`
+    : undefined;
+
 /**
  * What tells one broken JSON-LD script from another while it is being fixed: the first @type its
  * text names, which a partial fix leaves alone. Not its place, which moves when an earlier block
@@ -798,6 +813,7 @@ export const structuredDataRules = [
                 }),
               ],
               key: issueKey(item, iss),
+              entity: entityOf(iss),
               evidence: {
                 type: iss.type,
                 missing: iss.missing,

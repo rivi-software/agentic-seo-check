@@ -1281,6 +1281,11 @@ export const aeoRules = [
         (n) => n.topLevel && isEntity(n) && n.node["sameAs"] === undefined
       );
 
+      const entities = bare.map((n) => ({
+        type: n.types[0],
+        name: nameOf(n.node["name"]),
+      }));
+
       return bare.length
         ? make(
             `${bare[0]?.types[0] ?? "Organization"} "${nameOf(bare[0]?.node["name"]) ?? "unnamed"}" has no sameAs links.`,
@@ -1301,15 +1306,12 @@ export const aeoRules = [
                   `The URLs of ${name ?? "the entity"}'s official profiles: Wikipedia, Wikidata, LinkedIn, social accounts. List as many as exist; drop the second slot if there is only one.`
                 );
               }),
+              // Without a name, two pages may mean two organizations.
+              entity: entities.every((e) => e.name)
+                ? entities.map((e) => `${e.type} ${e.name}`).join(", ")
+                : undefined,
               selector: 'script[type="application/ld+json"]',
-              evidence: {
-                entities: cap(
-                  bare.map((n) => ({
-                    type: n.types[0],
-                    name: nameOf(n.node["name"]),
-                  }))
-                ),
-              },
+              evidence: { entities: cap(entities) },
             }
           )
         : null;

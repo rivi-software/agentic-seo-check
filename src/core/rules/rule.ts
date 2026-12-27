@@ -40,6 +40,12 @@ export interface FindingExtras {
    * stays with the object `finding()` returns: set `url` on that object rather than copying it.
    */
   key?: string;
+  /**
+   * The organization or person this finding is about, and what of it, when every page that names
+   * them gets the same finding. The audit of a site reports it once (`reportEntitiesOnce`). It stays
+   * with the object, as `key` does.
+   */
+  entity?: string;
   selector?: string;
   evidence?: Finding["evidence"];
 }
@@ -52,6 +58,12 @@ const findingKeys = new WeakMap<Finding, string>();
 /** The `key` a finding was made with, for its id. */
 export const findingKey = (f: Finding): string | undefined =>
   findingKeys.get(f);
+
+const findingEntities = new WeakMap<Finding, string>();
+
+/** The `entity` a finding was made with, to tell what a site's pages repeat. */
+export const findingEntity = (f: Finding): string | undefined =>
+  findingEntities.get(f);
 
 /** Build a finding from rule metadata, overriding only what differs for this instance. */
 export const finding = (
@@ -73,6 +85,10 @@ export const finding = (
 
   if (extras.key) {
     findingKeys.set(f, extras.key);
+  }
+
+  if (extras.entity) {
+    findingEntities.set(f, extras.entity);
   }
 
   if (extras.selector) {

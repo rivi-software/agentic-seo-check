@@ -161,15 +161,17 @@ const ENTITY_TYPES = new Set([
   "Person",
 ]);
 
+/** Whether a schema.org type is an organization's or a person's. */
+export const isEntityType = (type: string): boolean =>
+  ENTITY_TYPES.has(type) || /(?:Organization|Business|Store)$/u.test(type);
+
 /**
  * Whether a typed object describes an organization or a person. LocalBusiness alone has over a
  * hundred subtypes (Dentist, Bakery, ...), so an object with a name and a logo, address or phone
  * number counts too.
  */
 export const isEntity = ({ types, node }: TypedNode): boolean =>
-  types.some(
-    (t) => ENTITY_TYPES.has(t) || /(?:Organization|Business|Store)$/u.test(t)
-  ) ||
+  types.some(isEntityType) ||
   (isString(node["name"]) &&
     (node["logo"] !== undefined ||
       node["address"] !== undefined ||

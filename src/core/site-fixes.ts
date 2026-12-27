@@ -17,6 +17,7 @@ import {
   withAttribute,
   withContent,
 } from "./rules/fix.js";
+import { isNoindex } from "./rules/indexing.js";
 import { isoDate } from "./rules/structured-data-fixes.js";
 import type { PageRecord } from "./site-rules.js";
 import { isAbsoluteHttpUrl, MAX_LOC_LENGTH } from "./sitemap.js";
@@ -1406,12 +1407,6 @@ const withoutNoindex = (value: string): string =>
     })
     .filter(Boolean)
     .join(", ");
-
-const isNoindex = (value: string): boolean =>
-  value
-    .toLowerCase()
-    .split(",")
-    .some((d) => ["noindex", "none"].includes(d.trim()));
 
 /** The edits that take noindex off a page: its robots meta tags, or its X-Robots-Tag header. */
 export const removeNoindexEdits = (

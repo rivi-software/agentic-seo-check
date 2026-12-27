@@ -860,6 +860,15 @@ const absoluteUrlEdit = (
       );
 };
 
+/** The advice on retired markup that answer engines read: the AEO audit checks it against the page. */
+const keepRetired = (parts: string): string =>
+  `Keep it while the page shows the same ${parts}: answer engines can still read it, and Google says unused markup causes no problems in Search. It no longer earns a rich result there, so do not add it to more pages for Google.`;
+
+const RETIRED_ADVICE: ReadonlyMap<string, string> = new Map([
+  ["FAQPage", keepRetired("questions and answers")],
+  ["HowTo", keepRetired("steps")],
+]);
+
 export const structuredDataValueRules = [
   defineRule(
     {
@@ -912,6 +921,7 @@ export const structuredDataValueRules = [
       // markup (FAQPage feeds AI answers), so the finding informs and has no edit.
       return [...found].map(([type, count]) =>
         make(`${type} markup: ${reasons.get(type)}`, {
+          recommendation: RETIRED_ADVICE.get(type),
           fix: [],
           key: type,
           selector: 'script[type="application/ld+json"]',
