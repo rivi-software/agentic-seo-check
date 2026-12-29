@@ -65,6 +65,7 @@ const audit = async (
   );
 
   const mine = result.findings.filter((f) => RULES.has(f.rule));
+
   expect(withoutFix(mine)).toStrictEqual([]);
   expect(unquotedEdits(mine, html)).toStrictEqual([]);
   expect(incompleteEdits(mine)).toStrictEqual([]);
@@ -585,6 +586,7 @@ describe("indexing fixes", () => {
     );
 
     const conflicting = findings.filter((f) => f.rule === "robots.conflicting");
+
     expect(conflicting).toHaveLength(1);
     expect(conflicting[0]?.fix).toMatchObject([
       {

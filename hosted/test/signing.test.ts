@@ -199,6 +199,7 @@ describe("Web Bot Auth", () => {
     const url = new URL("https://shop.example.com/");
 
     await sign(url);
+
     await expect(sign(url)).resolves.toStrictEqual({});
 
     expect(heard).toStrictEqual([expect.any(SigningKeysError)]);

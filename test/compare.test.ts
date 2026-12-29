@@ -230,6 +230,7 @@ describe(comparePages, () => {
 
     const [mine] = c.pages;
     assert(mine && isRead(mine));
+
     expect(mine.signals.keywordIn).toStrictEqual({
       title: false,
       h1: false,
@@ -258,6 +259,7 @@ describe(comparePages, () => {
     await comparePages(page, [`${theirs.origin}/a`, `${theirs.origin}/b`]);
 
     const sent = theirs.requests.slice(before);
+
     expect(sent.toSorted()).toStrictEqual([
       "/a",
       "/b",
@@ -427,6 +429,7 @@ describe(comparePages, () => {
 
     const [first] = compact.pages;
     assert(first && isRead(first));
+
     expect(first.signals.structuredData).toHaveLength(10);
   });
 });

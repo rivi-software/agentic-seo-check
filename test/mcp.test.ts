@@ -64,6 +64,7 @@ describe("MCP server", () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).toSorted();
+
     expect(names).toStrictEqual([
       "seo_aeo_audit",
       "seo_audit_directory",
@@ -76,8 +77,10 @@ describe("MCP server", () => {
     ]);
     // The analytics leave out a call to any tool not in LOCAL_TOOLS (issue #57).
     expect([...LOCAL_TOOLS].toSorted()).toStrictEqual(names);
+
     const page = tools.find((t) => t.name === "seo_audit_page");
     assert(page, "seo_audit_page is listed");
+
     expect(page.inputSchema).toMatchObject({ type: "object" });
     expect(JSON.stringify(page.inputSchema)).toContain('"render"');
   });
@@ -92,6 +95,7 @@ describe("MCP server", () => {
       // Every tool reads but seo_share_report, which keeps a report on the website. Each sets all
       // four hints, as OpenAI's plugin guidelines ask.
       const reads = tool.name !== "seo_share_report";
+
       expect({ tool: tool.name, ...tool.annotations }).toStrictEqual({
         tool: tool.name,
         title: tool.title,
@@ -121,7 +125,9 @@ describe("MCP server", () => {
     });
 
     expect(result.isError).toBeFalsy();
+
     const structured = PageAuditContent.parse(result.structuredContent);
+
     expect(structured.kind).toBe("page");
     expect(structured.findings.map((f) => f.rule)).toContain("title.generic");
     expect(
@@ -156,6 +162,7 @@ describe("MCP server", () => {
     });
 
     const text = firstText(result);
+
     expect(text).toContain("Shop]0;PWNED[2J");
     expect(text).not.toContain("\u001B");
     expect(text).not.toContain("\u0007");
@@ -170,6 +177,7 @@ describe("MCP server", () => {
     });
 
     const structured = RuleListContent.parse(result.structuredContent);
+
     expect(structured.count).toBe(1);
     expect(structured.rules[0]?.id).toBe("title.missing");
   });
@@ -186,7 +194,9 @@ describe("MCP server", () => {
     });
 
     expect(result.isError).toBeFalsy();
+
     const structured = PageAuditContent.parse(result.structuredContent);
+
     expect(structured.kind).toBe("aeo");
     expect(structured.findings.map((f) => f.rule)).toStrictEqual([
       "aeo.nosnippet",

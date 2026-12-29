@@ -96,6 +96,7 @@ describe("content.thin", () => {
     "leaves a page that lists others alone, with CollectionPage %s",
     async (_, item) => {
       const findings = await findingsOf(page(jsonLd(item)));
+
       expect(among(findings, ["content.thin"])).toStrictEqual([]);
     }
   );
@@ -367,6 +368,7 @@ describe.each([
 
   it("reads the HTML piped to it", async () => {
     piped(page());
+
     await expect(audit("-")).resolves.toMatchObject({ target: "stdin" });
   });
 });

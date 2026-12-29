@@ -654,6 +654,7 @@ describe("the report of a site audit", () => {
 
     // Each finding and each rule across the pages names its rule, for the page's analytics.
     const [findings, named] = findingRules(report);
+
     expect(findings).toBeGreaterThan(0);
     expect(named).toBe(findings);
   });

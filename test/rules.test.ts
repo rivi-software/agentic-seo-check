@@ -38,6 +38,7 @@ describe("page rules", () => {
     });
 
     const serious = audit.findings.filter((f) => f.severity !== "info");
+
     // An empty array compared in full shows any finding in the failure's diff.
     expect(serious).toStrictEqual([]);
     expect(audit.score).toBeGreaterThanOrEqual(95);
@@ -95,7 +96,9 @@ describe("page rules", () => {
     );
 
     expect(canonical?.severity).toBe("error");
+
     const alt = audit.findings.find((f) => f.rule === "img.alt-missing");
+
     expect(alt?.evidence).toMatchObject({ count: 2, total: 3 });
 
     const required = audit.findings.find(
@@ -128,6 +131,7 @@ describe("page rules", () => {
     );
 
     const f = audit.findings.find((x) => x.rule === "title.missing");
+
     expect(f?.severity).toBe("error");
     expect(f?.selector).toBe("head > title");
     expect(f?.url).toBe("https://a.test/");
@@ -201,6 +205,7 @@ describe("page rules", () => {
     );
 
     const f = audit.findings.find((x) => x.rule === "robots.noindex");
+
     expect(f?.evidence).toMatchObject({ sources: ["header"] });
     expect(audit.summary.indexable).toBeFalsy();
   });
@@ -252,6 +257,7 @@ describe("page rules", () => {
       '<!DOCTYPE html><html lang="en"><head><title>Pricing plans for teams and enterprises</title><meta name="description" content="See our pricing plans."></head><body><h1>Pricing</h1><p>Our plans are simple and fair for every team size.</p><a href="/">home</a></body></html>';
 
     const without = await auditHtml(html, { url: "https://a.test/pricing" });
+
     expect(
       rulesOf(without.findings).some((r) => r.startsWith("keyword."))
     ).toBeFalsy();
@@ -319,6 +325,7 @@ describe("page rules", () => {
     });
 
     const rules = rulesOf(audit.findings);
+
     expect(rules).toStrictEqual(
       expect.arrayContaining([
         "response.error-status",
@@ -341,6 +348,7 @@ describe("page rules", () => {
 
   it("rule ids are unique and documented", () => {
     const ids = ALL_RULES.map((r) => r.id);
+
     expect(new Set(ids).size).toBe(ids.length);
 
     for (const r of ALL_RULES) {

@@ -1624,6 +1624,7 @@ describe("the hosted Worker in workerd", () => {
       const link = /data-share-url="(?<url>[^"]+)"/u.exec(report)?.groups?.url;
 
       assert(link, "the report has a share link");
+
       expect(link.startsWith(`${SITE}/share/`)).toBeTruthy();
 
       const page = await website.fetch(link);
@@ -1807,6 +1808,7 @@ describe("the hosted Worker in workerd", () => {
       );
 
       expect(res.status).toBe(403);
+
       await res.text();
     });
 

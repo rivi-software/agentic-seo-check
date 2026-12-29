@@ -746,6 +746,7 @@ describe("field data (issue #130)", () => {
       const audit = await auditSite(`${SITE}/`, { fieldData: FIELD });
       const markdown = renderMarkdown(audit);
       const text = renderText(audit, { width: 100 });
+
       expect(markdown).toContain("## Field data (Chrome UX Report, phones)");
       expect(markdown).toContain(
         `| ${SITE}/a | url | 1,800 ms (good) | 120 ms (good) | 0.40 (poor) |`

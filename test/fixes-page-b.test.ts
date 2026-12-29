@@ -838,6 +838,7 @@ describe("fixes applied one after another", () => {
       for (const edit of found?.fix ?? []) {
         expect(edit.action).toBe("replace");
         expect(fixed.split(edit.current ?? "").length - 1).toBe(1);
+
         fixed = fixed.replace(edit.current ?? "", () => edit.code ?? "");
       }
 

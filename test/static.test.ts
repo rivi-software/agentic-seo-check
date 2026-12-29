@@ -111,6 +111,7 @@ describe("audits of static build output", () => {
     it("compares canonicals by path, so a page's own canonical is not another page", () => {
       const about = site.pages.find((p) => p.url === "about.html");
       assert(about, "about.html was audited");
+
       expect(about.findings.map((f) => f.rule)).not.toContain(
         "canonical.other-page"
       );
@@ -127,6 +128,7 @@ describe("audits of static build output", () => {
       expect(site.kind).toBe("site");
 
       const file = await auditTarget(path.join(dir, "about.html"));
+
       expect(file).toMatchObject({ kind: "page", source: "file" });
     });
   });

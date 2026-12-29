@@ -422,6 +422,7 @@ describe("the hosted server's limits", () => {
       host: "example.com",
       competitors: [],
     });
+
     expect(asked).toStrictEqual(["2026-11-24 ip:203.0.113.9 example.com"]);
 
     // Another caller on the same site is no admission of this one's.
@@ -1153,6 +1154,7 @@ describe("the hosted server's limits", () => {
       );
 
       await expect(crawl.readmit()).resolves.toBeUndefined();
+
       await crawl.gate.beforeRequest(new URL("https://shop.example.com/"));
       crawl.end("ok", 1, 10);
       await settled();

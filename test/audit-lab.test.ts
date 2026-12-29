@@ -232,6 +232,7 @@ describe("a supplied lab runner", () => {
         fetch: { labGate },
       })
     ).rejects.toMatchObject({ name: "RequestRefusedError" });
+
     events.push("answered");
 
     expect(events).toStrictEqual(["render settled", "answered"]);

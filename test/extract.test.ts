@@ -51,6 +51,7 @@ describe(extractPage, () => {
     it("classifies links", () => {
       const internal = page.links.filter((l) => l.internal);
       const external = page.links.filter((l) => !l.internal);
+
       expect(internal.map((l) => l.url)).toContain(
         "https://www.example.com/widgets/red/"
       );
@@ -92,6 +93,7 @@ describe(extractPage, () => {
   it("flattens @graph and arrays", () => {
     const html = `<html><head><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"A"},{"@type":["WebSite","Thing"],"name":"B","url":"https://a.test/"}]}</script></head><body></body></html>`;
     const page = extractPage(html, { url: "https://a.test/" });
+
     expect(page.structuredData.map((i) => i.types)).toStrictEqual([
       ["Organization"],
       ["WebSite", "Thing"],
@@ -103,6 +105,7 @@ describe(extractPage, () => {
     for (const end of ["-->", "--!>"]) {
       const html = `<html><head><script type="application/ld+json"><!--{"@context":"https://schema.org","@type":"Organization","name":"A"}${end}</script></head><body></body></html>`;
       const page = extractPage(html, { url: "https://a.test/" });
+
       expect(page.structuredDataErrors).toStrictEqual([]);
       expect(page.structuredData.map((i) => i.types)).toStrictEqual([
         ["Organization"],
@@ -113,9 +116,12 @@ describe(extractPage, () => {
   it("extracts microdata", () => {
     const html = `<html><body><div itemscope itemtype="https://schema.org/Person"><span itemprop="name">Ada</span><a itemprop="url" href="/ada">x</a><div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="addressLocality">London</span></div></div></body></html>`;
     const page = extractPage(html, { url: "https://a.test/" });
+
     expect(page.structuredData).toHaveLength(1);
+
     const [item] = page.structuredData;
     assert(item, "the microdata item was extracted");
+
     expect(item.source).toBe("microdata");
     expect(item.types).toStrictEqual(["Person"]);
     expect(item.data).toMatchObject({
@@ -128,6 +134,7 @@ describe(extractPage, () => {
   it("respects <base href> for relative links", () => {
     const html = `<html><head><base href="https://cdn.example.com/app/"></head><body><a href="page">p</a></body></html>`;
     const page = extractPage(html, { url: "https://www.example.com/" });
+
     expect(page.links[0]).toMatchObject({
       url: "https://cdn.example.com/app/page",
       internal: false,
@@ -140,6 +147,7 @@ describe(extractPage, () => {
       <div itemscope itemtype="https://schema.org/Product"><span itemprop="name">P</span></div></body>`;
 
     const page = extractPage(html, { url: "https://www.example.com/" });
+
     expect(page.links.map((l) => l.href)).toStrictEqual(["/real"]);
     expect(page.structuredData.map((s) => s.types)).toStrictEqual([
       ["Product"],

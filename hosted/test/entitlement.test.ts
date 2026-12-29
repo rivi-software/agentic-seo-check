@@ -100,12 +100,15 @@ describe(entitlement, () => {
     prepared = 0;
 
     await entitlement(env, id, NOW);
+
     expect(prepared).toBe(1);
 
     await entitlement(env, id, NOW + 59_000);
+
     expect(prepared).toBe(1);
 
     await entitlement(env, id, NOW + 61_000);
+
     expect(prepared).toBe(2);
   });
 });

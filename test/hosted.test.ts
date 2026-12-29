@@ -1136,6 +1136,7 @@ describe("the hosted server", () => {
         const reads = tool.name !== "send_feedback" && !keeps;
         // The rule list and a crawl's result read the server's own, not the web.
         const own = ["seo_list_rules", "seo_crawl_result"].includes(tool.name);
+
         expect({ tool: tool.name, ...tool.annotations }).toStrictEqual({
           tool: tool.name,
           title: tool.title,
@@ -1642,6 +1643,7 @@ describe("the hosted server", () => {
       });
 
       expect(result.isError).toBeFalsy();
+
       const { siteFindings } = SiteFindings.parse(result.structuredContent);
       const stopped = siteFindings.find((f) => f.rule === "site.crawl-stopped");
 

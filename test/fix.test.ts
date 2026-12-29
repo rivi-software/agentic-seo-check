@@ -116,6 +116,7 @@ describe("quoted markup", () => {
       '<html lang=en><head><TITLE>One</TITLE><meta name="description"\n content="D"></head><body><img src=/a.png><a href="/x" class=b>X</a></body></html>';
 
     const page = extractPage(html, { url: "https://a.test/" });
+
     expect(page.markup.html).toBe("<html lang=en>");
     expect(page.markup.titles).toStrictEqual(["<TITLE>One</TITLE>"]);
     expect(page.markup.metaDescriptions).toStrictEqual([
@@ -141,6 +142,7 @@ describe("quoted markup", () => {
     );
 
     const tag = page.images[0]?.tag ?? "";
+
     expect(tag).toHaveLength(500);
     expect(isCut(tag)).toBeTruthy();
   });
@@ -161,12 +163,14 @@ describe("fixes on the fixture pages", () => {
     "%s: every quoted `current` is in the page as written",
     async (name) => {
       const { html, findings } = await audits(name);
+
       expect(unquotedEdits(findings, html)).toStrictEqual([]);
     }
   );
 
   it.each(FIXTURES)("%s: every edit is complete", async (name) => {
     const { findings } = await audits(name);
+
     expect(incompleteEdits(findings)).toStrictEqual([]);
   });
 

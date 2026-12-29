@@ -112,7 +112,9 @@ describe("sign-in codes", () => {
       await expect(sendCode(env(), "nope", null, NOW)).resolves.toBe(
         "invalid_email"
       );
+
       limited = true;
+
       await expect(sendCode(env(), "me@example.com", null, NOW)).resolves.toBe(
         "limited"
       );

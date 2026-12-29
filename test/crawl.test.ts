@@ -20,6 +20,7 @@ describe("audits of a site served over HTTP", () => {
   describe(auditUrl, () => {
     it("fetches, follows redirects and audits a live page", async () => {
       const audit = await auditUrl(`${server.origin}/redirect`);
+
       expect(audit.response?.status).toBe(200);
       expect(audit.response?.redirectChain).toHaveLength(1);
       expect(audit.url).toBe(`${server.origin}/about/`);
@@ -53,11 +54,13 @@ describe("audits of a site served over HTTP", () => {
 
       try {
         const dns = await auditUrl(`${cloudflare.origin}/`);
+
         expect(dns.response?.status).toBeNull();
         expect(dns.response?.error).toContain("Cloudflare error 1001");
         expect(dns.findings[0]?.rule).toBe("response.fetch-failed");
 
         const conflict = await auditUrl(`${cloudflare.origin}/conflict`);
+
         expect(conflict.response?.status).toBe(409);
         expect(conflict.summary.wordCount).toBeGreaterThan(5);
       } finally {
