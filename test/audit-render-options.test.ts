@@ -141,6 +141,7 @@ describe("audit with a supplied browser", () => {
           kind: "fail",
           reason: "BlockedByClient",
         });
+
         throw new Error(`net::ERR_BLOCKED_BY_CLIENT at ${target}`);
       });
 

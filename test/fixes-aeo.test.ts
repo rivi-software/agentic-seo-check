@@ -817,6 +817,7 @@ describe("fixes for the AEO site rules", () => {
     });
 
     const finding = failed.find((f) => f.rule === "aeo.bot-probe-inconclusive");
+
     expect(finding?.rule).toBe("aeo.bot-probe-inconclusive");
     expect(finding).not.toHaveProperty("fix");
   });

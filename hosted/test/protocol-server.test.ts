@@ -98,6 +98,7 @@ describe("the light server for requests without a tool call (issue #211)", () =>
       // In turn, as requests to one isolate come.
       // oxlint-disable-next-line eslint/no-await-in-loop -- one request after the other
       const { status } = await answer(await protocolServer(), request);
+
       expect(status).toBe(200);
     }
 

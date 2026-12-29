@@ -113,8 +113,10 @@ describe("text helpers", () => {
   it("detects generic anchors and near-duplicates", () => {
     expect(isGenericAnchor("Click here!")).toBeTruthy();
     expect(isGenericAnchor("Pricing plans")).toBeFalsy();
+
     const a = shingles("one two three four five six seven eight nine ten");
     const b = shingles("one two three four five six seven eight nine eleven");
+
     expect(jaccard(a, b)).toBeGreaterThan(0.6);
   });
 });
@@ -133,6 +135,7 @@ describe("scoring and reports", () => {
     );
 
     const md = renderMarkdown(audit);
+
     expect(md).toContain("# SEO audit: https://a.test/");
     expect(md).toContain("`title.missing`");
     expect(md).toContain("Fix:");

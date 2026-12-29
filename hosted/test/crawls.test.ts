@@ -188,6 +188,7 @@ describe("the store of background crawls", () => {
 
     // A malformed id never reaches the bucket.
     asked.length = 0;
+
     await expect(readCrawl(bucket, "../reports/x", END)).resolves.toBeNull();
     await expect(
       storedCrawlOptions(bucket, "../reports/x")

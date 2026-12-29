@@ -24,6 +24,7 @@ const make = (value: string): Request =>
 describe("session cookie", () => {
   it("round trips the account id", async () => {
     const cookie = await sessionCookie(ID, KEY, NOW);
+
     await expect(
       readSession(requestWith(cookie), KEY, NOW + 1000)
     ).resolves.toBe(ID);
@@ -32,6 +33,7 @@ describe("session cookie", () => {
   it("rejects a changed id with the same signature", async () => {
     const cookie = await sessionCookie(ID, KEY, NOW);
     const forged = cookie.replace(ID, "acc_other");
+
     await expect(
       readSession(requestWith(forged), KEY, NOW)
     ).resolves.toBeNull();
@@ -40,6 +42,7 @@ describe("session cookie", () => {
   it("rejects an expired cookie", async () => {
     const cookie = await sessionCookie(ID, KEY, NOW);
     const later = NOW + 31 * 86_400_000;
+
     await expect(
       readSession(requestWith(cookie), KEY, later)
     ).resolves.toBeNull();
@@ -47,6 +50,7 @@ describe("session cookie", () => {
 
   it("rejects a cookie signed with another key", async () => {
     const cookie = await sessionCookie(ID, "other", NOW);
+
     await expect(
       readSession(requestWith(cookie), KEY, NOW)
     ).resolves.toBeNull();
@@ -64,6 +68,7 @@ describe("session cookie", () => {
 
   it("sets the attributes of a host cookie", async () => {
     const cookie = await sessionCookie(ID, KEY, NOW);
+
     expect(cookie).toContain("__Host-account=");
 
     for (const part of [
@@ -81,6 +86,7 @@ describe("session cookie", () => {
 
   it("clears the cookie", () => {
     const cleared = clearSessionCookie();
+
     expect(cleared).toContain("__Host-account=;");
     expect(cleared).toContain("Max-Age=0");
     expect(cleared).toContain("Secure; HttpOnly; SameSite=Lax; Path=/");

@@ -22,7 +22,9 @@ const fixOf = (findings: Finding[], rule: string) =>
 const expectSoundFixes = (findings: Finding[]): void => {
   expect(withoutFix(findings)).toStrictEqual([]);
   expect(incompleteEdits(findings)).toStrictEqual([]);
+
   assignIds(findings);
+
   expect(new Set(findings.map((f) => f.id)).size).toBe(findings.length);
 };
 
@@ -70,6 +72,7 @@ describe("fixes for what only JavaScript adds", () => {
       "rendering.structured-data-client-only",
       "rendering.title-client-only",
     ]);
+
     expectSoundFixes(findings);
   });
 
@@ -165,6 +168,7 @@ describe("fixes for what JavaScript changes", () => {
 
   it("rewrites the server's title and canonical to what JavaScript ends with", () => {
     expectSoundFixes(findings);
+
     expect(fixOf(findings, "rendering.title-changed")).toMatchObject([
       {
         action: "replace",
@@ -407,6 +411,7 @@ describe("fixes for what Lighthouse measures", () => {
         "lighthouse.agentic-audit-failed",
       ])
     );
+
     expectSoundFixes(findings);
   });
 
@@ -561,6 +566,7 @@ describe("fixes for what Lighthouse measures", () => {
   it("still gives a fix when Lighthouse names nothing", () => {
     const bare = performanceFindings(lighthouseResult());
     expectSoundFixes(bare);
+
     expect(fixOf(bare, "perf.cls-high")?.[0]).toMatchObject({
       at: "img:not([width])",
     });

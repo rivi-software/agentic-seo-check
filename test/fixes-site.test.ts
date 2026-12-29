@@ -423,6 +423,7 @@ describe("fixes for the robots.txt and sitemap of a build directory", () => {
     ]);
 
     const [sitemap] = fixOf(audit.siteFindings, "site.sitemap-missing") ?? [];
+
     expect(sitemap).toMatchObject({
       in: "sitemap",
       action: "add",
@@ -525,6 +526,7 @@ describe("fixes for the robots.txt and sitemap of a build directory", () => {
 
     const audit = await auditDirectory(site, { baseUrl: ORIGIN });
     expectFixes(audit);
+
     expect(fixOf(audit.siteFindings, "site.sitemap-error")).toMatchObject([
       {
         in: "sitemap",
@@ -922,6 +924,7 @@ describe("fixes for findings a local crawl cannot reach", () => {
     );
 
     const [cut] = fixOf(findings, "site.robots-txt-too-large") ?? [];
+
     expect(cut).toMatchObject({
       in: "robots.txt",
       action: "remove",
@@ -1272,6 +1275,7 @@ describe("robots.txt fixes on a hostile robots.txt", () => {
     );
 
     const [edit] = robotsUnsupportedFix(ROBOTS, padded);
+
     expect(edit?.current).toHaveLength(500);
     expect(edit?.current?.endsWith("…")).toBeTruthy();
   });

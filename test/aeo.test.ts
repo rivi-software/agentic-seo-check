@@ -942,6 +942,7 @@ describe("AEO audits of build output", () => {
     const compact = compactAeoAudit(audit);
 
     assert(compact.crawlers, "the directory has a robots.txt");
+
     expect(compact.score).toBe(audit.score);
   });
 });

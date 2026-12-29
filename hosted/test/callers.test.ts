@@ -150,6 +150,7 @@ describe("OpenAI's ranges", () => {
 
     await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
     await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
+
     await settled();
 
     expect(objects).toStrictEqual(["eu/global"]);
@@ -165,6 +166,7 @@ describe("OpenAI's ranges", () => {
     await expect(
       Promise.all([read(env, ctx), read(env, ctx)])
     ).resolves.toStrictEqual([[], []]);
+
     await settled();
 
     expect(stored.ranges).toStrictEqual(OPENAI);
@@ -184,17 +186,21 @@ describe("OpenAI's ranges", () => {
     const read = openAiRangesReader();
 
     stored.lost = true;
+
     await expect(read(env, ctx)).resolves.toStrictEqual([]);
     expect(logged).toHaveBeenCalledWith(
       "Could not read OpenAI's ranges: Network connection lost."
     );
 
     stored.lost = false;
+
     await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
 
     vi.setSystemTime(Date.now() + 3_600_000);
     stored.lost = true;
+
     await expect(read(env, ctx)).resolves.toStrictEqual(OPENAI);
+
     await settled();
 
     // A read that failed is no empty list: nothing is fetched from OpenAI for it.

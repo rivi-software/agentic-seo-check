@@ -164,6 +164,7 @@ describe("refused MCP requests (issue #210)", () => {
       "fetch",
       (input: string | URL, init?: RequestInit): Promise<Response> => {
         expect(String(input)).toBe(`${POSTHOG}/batch/`);
+
         events.push(...Batch.parse(JSON.parse(String(init?.body))).batch);
 
         return Promise.resolve(Response.json({ status: 1 }));

@@ -408,6 +408,7 @@ describe("a re-check of a build directory", () => {
     });
 
     const fixedRules = after.baseline?.fixed.map((f) => f.rule) ?? [];
+
     expect(fixedRules).toContain("title.generic");
     expect(fixedRules).toContain("site.duplicate-titles");
     expect(after.baseline?.notChecked).toBe(0);

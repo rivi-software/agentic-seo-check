@@ -346,6 +346,7 @@ describe("image checks and other hosts", () => {
     expect(other.requests).toStrictEqual([]);
 
     const own = site.requests.indexOf("/img/ok.png");
+
     expect(site.requestHeaders[own]?.authorization).toBe("Basic c2VjcmV0");
 
     await auditSite(site.origin, {

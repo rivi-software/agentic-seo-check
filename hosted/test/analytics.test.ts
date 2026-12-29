@@ -405,10 +405,12 @@ describe("the hosted server's error tracking", () => {
       new Error("Durable Object reset because its code was updated."),
       "request_count"
     );
+
     expect(() => {
       // A thrown value that String() cannot read.
       report(Object.create(null), "call_record");
     }).not.toThrow();
+
     await settled();
 
     expect(events).toMatchObject([
